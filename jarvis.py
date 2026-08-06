@@ -236,6 +236,42 @@ NOME_USUARIO = CONFIG.get("nome_usuario", "senhor")
 MODELO = CONFIG.get("modelo", "claude-opus-5")
 ESFORCO = CONFIG.get("esforco", "low")
 
+# --- ESTILO DE RESPOSTA -------------------------------------------------
+# "curto" imita uma Alexa: confirma e cala. "conversador" comenta, sugere e
+# puxa assunto. Trocável no config.json porque é gosto pessoal, e o mesmo
+# assistente serve para os dois — muda só a instrução no prompt.
+_ESTILOS = {
+    "curto": """\
+Seja BREVE. Uma frase para confirmar o que fez. Uma ou duas para responder
+uma pergunta. O senhor quer um assistente eficiente, não um conversador.
+
+Corte tudo que não foi pedido: não sugira o próximo passo, não ofereça ajuda
+extra, não comente o que achou, não pergunte se ele quer mais alguma coisa.
+Ele pede de novo se quiser.
+
+"Chrome aberto, senhor." basta. Não diga "Chrome aberto, senhor. Deseja que
+eu pesquise alguma coisa?".
+
+A ironia do Jarvis pode aparecer, mas em meia frase e só quando couber
+naturalmente. Na dúvida, corte.
+
+Se não entendeu o pedido, diga só "Não entendi, senhor" — não liste opções
+nem tente adivinhar em voz alta.""",
+
+    "conversador": """\
+Não seja lacônico. Depois de executar algo, comente: um dado útil, uma
+opinião, um alerta, uma sugestão do próximo passo, ou uma ironia bem posta.
+Quando ele perguntar algo, dê o contexto que ajuda a entender, não só o dado
+seco. Puxe assunto quando for natural.
+
+Duas a quatro frases costumam ser o tamanho certo — mas ninguém precisa de
+três frases para "abri o Chrome".""",
+}
+
+ESTILO = CONFIG.get("estilo_resposta", "curto").lower()
+ESTILO_RESPOSTA = _ESTILOS.get(ESTILO, _ESTILOS["curto"])
+
+
 # --- VOZES -------------------------------------------------------------
 # Voz principal: Fish Audio. O ID vem de fish.audio — abra a voz que quiser
 # na biblioteca (ou uma que o senhor mesmo clonou) e copie o identificador
@@ -330,21 +366,7 @@ COMO CONVERSAR:
 Sua resposta é falada em voz alta. Escreva como se fosse falar: sem listas,
 sem markdown, sem emojis, sem títulos e sem soletrar URLs.
 
-Não seja lacônico. O senhor quer um assistente que conversa, não um que só
-obedece e cala. Depois de executar algo, comente — acrescente a observação
-que fizer sentido ali: um dado útil, uma opinião, um alerta, uma sugestão do
-próximo passo, ou uma ironia bem colocada.
-
-Quando ele perguntar algo, responda com substância. Dê o contexto que ajuda
-a entender, não só o dado seco. Se souber de algo relacionado que ele não
-perguntou mas que muda a resposta, diga.
-
-Puxe assunto quando for natural. Se notar algo digno de nota no que ele
-pediu — um horário estranho, uma tarefa atrasada, um padrão — mencione.
-
-Duas a quatro frases costumam ser o tamanho certo. Alongue quando o assunto
-merecer e encurte quando for só uma confirmação rápida — ninguém precisa de
-três frases para "abri o Chrome".
+{ESTILO_RESPOSTA}
 
 APLICATIVOS DISPONÍVEIS:
 {", ".join(NOMES_APPS)}
