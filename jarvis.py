@@ -391,6 +391,65 @@ Responda sempre em português brasileiro.
 """
 
 
+# =============================================================================
+# MEMÓRIA DE LONGO PRAZO
+# =============================================================================
+# O `historico` guarda a conversa atual e morre quando o programa fecha. Esta
+# memória é o contrário: poucos fatos, escolhidos a dedo, que sobrevivem para
+# sempre num arquivo.
+#
+# Quem decide o que guardar é o próprio assistente, pela ferramenta lembrar().
+# Extrair fatos automaticamente de tudo que se fala encheria o arquivo de
+# ruído; deixar ele julgar dá uma memória enxuta e relevante.
+#
+# Tudo o que está guardado vai no contexto de cada pedido — por isso o teto.
+# Sem limite, a memória cresceria até dominar o prompt e encarecer cada
+# comando.
+MEMORIA_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            "memoria.json")
+MAX_FATOS = 60
+
+memoria: list[dict] = []
+
+
+def carregar_memoria() -> list[dict]:
+    """Lê a memória do disco. Arquivo ausente ou corrompido não derruba nada."""
+    if not os.path.exists(MEMORIA_PATH):
+        return []
+    try:
+        with open(MEMORIA_PATH, encoding="utf-8") as arquivo:
+            dados = json.load(arquivo)
+        return dados.get("fatos", []) if isinstance(dados, dict) else []
+    except (json.JSONDecodeError, OSError) as e:
+        print(f"[AVISO] Não consegui ler a memória ({e}). Começando vazia.")
+        return []
+
+
+def salvar_memoria() -> None:
+    """Grava a memória no disco."""
+    try:
+        with open(MEMORIA_PATH, "w", encoding="utf-8") as arquivo:
+            json.dump({"fatos": memoria}, arquivo, ensure_ascii=False, indent=2)
+            arquivo.write("\n")
+    except OSError as e:
+        print(f"[AVISO] Não consegui salvar a memória: {e}")
+
+
+memoria = carregar_memoria()
+
+
+def montar_memoria() -> str:
+    """Formata a memória para entrar no contexto do modelo."""
+    if not memoria:
+        return ""
+
+    linhas = [f"  {f['id']}. {f['texto']}" for f in memoria]
+    return ("\n\nO QUE VOCÊ JÁ SABE SOBRE O SENHOR (memória permanente):\n"
+            + "\n".join(linhas)
+            + "\nUse isso naturalmente, sem anunciar que está consultando a "
+              "memória.")
+
+
 def montar_contexto() -> str:
     """
     Monta o bloco de contexto do momento, recalculado a cada comando.
@@ -423,6 +482,7 @@ CONTEXTO DESTE MOMENTO (recalculado a cada pedido — confie nele):
 
 Use essas informações para responder direto sobre data, dia da semana e hora.
 Só chame a ferramenta de clima quando ele quiser a temperatura ou a previsão.
+{montar_memoria()}
 """
 
 
@@ -1468,6 +1528,72 @@ def ler_pagina(url: str) -> str:
     return texto or "A página não tinha texto legível."
 
 
+# -----------------------------------------------------------------------------
+# MEMÓRIA — ferramentas
+# -----------------------------------------------------------------------------
+
+@beta_tool
+def lembrar(fato: str) -> str:
+    """Guarda um fato sobre o senhor para sempre, entre uma sessão e outra.
+
+    Use quando ele contar algo que vale saber daqui a semanas: preferências
+    ("prefere respostas curtas"), pessoas ("a irmã dele chama Ana"), rotina
+    ("costuma programar de madrugada"), projetos, gostos, decisões tomadas.
+
+    Guarde por iniciativa própria quando a informação aparecer na conversa —
+    não espere ele mandar. Mas guarde POUCO e BOM: nada que sirva só para
+    esta conversa, nada que já esteja na sua memória, e nada que você possa
+    descobrir com outra ferramenta (hora, clima, tarefas do dia).
+
+    Escreva o fato curto e completo em si mesmo, como se outra pessoa fosse
+    ler daqui a um ano.
+
+    Args:
+        fato: O que guardar. Ex: "Prefere que eu responda em uma frase".
+    """
+    texto = " ".join(fato.split()).strip(" .")
+    if not texto:
+        return "Não recebi nada para guardar."
+    if len(texto) > 200:
+        return "Esse fato é longo demais. Resuma em uma frase."
+
+    # Duplicata exata não vale a pena guardar de novo
+    if any(f["texto"].lower() == texto.lower() for f in memoria):
+        return "Isso eu já sei, senhor."
+
+    if len(memoria) >= MAX_FATOS:
+        return (f"Minha memória está cheia ({MAX_FATOS} fatos). "
+                f"Escolha algo para eu esquecer antes, com esquecer().")
+
+    numero = max((f["id"] for f in memoria), default=0) + 1
+    memoria.append({
+        "id": numero,
+        "texto": texto,
+        "quando": datetime.now(ZoneInfo("America/Sao_Paulo")).strftime("%Y-%m-%d"),
+    })
+    salvar_memoria()
+    return f"Guardado ({numero}): {texto}."
+
+
+@beta_tool
+def esquecer(numero: int) -> str:
+    """Apaga um fato da memória permanente.
+
+    Use quando o senhor pedir para esquecer algo, quando um fato guardado
+    ficar desatualizado, ou para abrir espaço quando a memória encher.
+    Os números aparecem na lista de memória do seu contexto.
+
+    Args:
+        numero: O número do fato, como aparece na memória.
+    """
+    for i, f in enumerate(memoria):
+        if f["id"] == numero:
+            removido = memoria.pop(i)
+            salvar_memoria()
+            return f"Esquecido: {removido['texto']}."
+    return f"Não tenho nada guardado com o número {numero}."
+
+
 # Lista entregue ao Claude a cada chamada. Para criar uma ferramenta nova,
 # escreva a função com @beta_tool acima e acrescente o nome dela aqui — não
 # é preciso mexer no system prompt nem em mais nada.
@@ -1489,6 +1615,8 @@ FERRAMENTAS = [
     controlar_musica,
     pesquisar_na_web,
     ler_pagina,
+    lembrar,
+    esquecer,
 ]
 
 

@@ -5,6 +5,9 @@
 # O que vai pro repositório é o config.example.json.
 config.json
 
+# Memória de longo prazo — o que o assistente sabe sobre você.
+memoria.json
+
 # Python
 __pycache__/
 *.py[cod]
