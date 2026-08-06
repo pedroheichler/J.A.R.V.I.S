@@ -27,6 +27,7 @@ import webbrowser   # abre URLs no navegador padrão
 import subprocess   # abre programas do sistema (chrome, calc, etc.)
 import sys          # exit() para encerrar o programa
 import platform     # informa ao modelo em que sistema ele está rodando
+import ctypes       # teclas de mídia e bloqueio de tela do Windows
 import threading    # roda detecção de palma em paralelo com o loop principal
 import time         # controla intervalo entre palmas
 import queue        # fila thread-safe para comunicar palma → ação
@@ -67,7 +68,7 @@ import miniaudio
 # urllib.parse: codifica strings para URLs (ex: "inteligência artificial"
 # vira "intelig%C3%AAncia+artificial" para funcionar numa URL)
 from urllib.parse import quote_plus
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import urllib.request
 from supabase import create_client
@@ -308,6 +309,14 @@ uma pergunta ou conversa — conversar não precisa de ferramenta.
 
 Quando um pedido exigir mais de uma ação, chame várias ferramentas na mesma
 resposta. "Abre o Kronos e me diz minhas tarefas" são duas ferramentas.
+
+Quando o senhor cumprimentar pela manhã ou pedir um resumo do dia, junte
+hora e clima COM as tarefas pendentes numa resposta só — ele quer o
+panorama, não um dado de cada vez.
+
+Cuidado com "desliga": sozinho, ou junto de "tchau", quer dizer encerrar a
+conversa, e você deve apenas se despedir. Só desligue a máquina quando ele
+disser claramente "desliga o computador" ou "desliga o pc".
 
 COMO CONVERSAR:
 Sua resposta é falada em voz alta. Escreva como se fosse falar: sem listas,
@@ -955,6 +964,166 @@ def tarefas_de_hoje() -> str:
     return buscar_tarefas_hoje()
 
 
+# -----------------------------------------------------------------------------
+# LEMBRETES
+# -----------------------------------------------------------------------------
+# Cada lembrete é um threading.Timer daemon: espera em segundo plano sem
+# travar nada e morre junto com o programa. A lista existe pra poder listar
+# e cancelar — um Timer solto não dá pra consultar depois.
+lembretes: list[dict] = []
+_proximo_id_lembrete = [1]
+
+
+@beta_tool
+def criar_lembrete(minutos: float, sobre: str) -> str:
+    """Agenda um lembrete falado para daqui a alguns minutos.
+
+    Use para pedidos como "me lembra em 20 minutos de tirar o bolo",
+    "me avisa daqui a uma hora" ou "põe um timer de 5 minutos".
+    Converta horas em minutos antes de chamar (uma hora e meia = 90).
+
+    Args:
+        minutos: Daqui a quantos minutos avisar. Aceita fração (0.5 = 30 s).
+        sobre: O que lembrar, nas palavras do senhor.
+    """
+    if minutos <= 0:
+        return "O tempo precisa ser maior que zero."
+    if minutos > 24 * 60:
+        return "Não guardo lembretes para mais de um dia à frente."
+
+    numero = _proximo_id_lembrete[0]
+    _proximo_id_lembrete[0] += 1
+    quando = datetime.now(ZoneInfo("America/Sao_Paulo")) + timedelta(minutes=minutos)
+
+    def disparar():
+        registro["disparado"] = True
+        falar(f"Senhor, o lembrete que o senhor pediu: {sobre}.")
+
+    timer = threading.Timer(minutos * 60, disparar)
+    timer.daemon = True   # não segura o programa aberto ao encerrar
+
+    registro = {"id": numero, "sobre": sobre, "quando": quando,
+                "timer": timer, "disparado": False}
+    lembretes.append(registro)
+    timer.start()
+
+    return (f"Lembrete {numero} criado para as "
+            f"{quando.strftime('%H:%M')} — {sobre}.")
+
+
+@beta_tool
+def listar_lembretes() -> str:
+    """Mostra os lembretes que ainda não dispararam.
+
+    Use quando o senhor perguntar sobre lembretes, timers ou avisos pendentes.
+    """
+    pendentes = [r for r in lembretes if not r["disparado"]]
+    if not pendentes:
+        return "Nenhum lembrete pendente."
+
+    linhas = [f"{r['id']}: {r['sobre']}, às {r['quando'].strftime('%H:%M')}"
+              for r in pendentes]
+    return "Lembretes pendentes: " + "; ".join(linhas) + "."
+
+
+@beta_tool
+def cancelar_lembrete(numero: int) -> str:
+    """Cancela um lembrete pendente pelo número.
+
+    Chame listar_lembretes antes se não souber o número.
+
+    Args:
+        numero: O número do lembrete, mostrado ao criar ou ao listar.
+    """
+    for r in lembretes:
+        if r["id"] == numero and not r["disparado"]:
+            r["timer"].cancel()
+            r["disparado"] = True   # some da lista de pendentes
+            return f"Lembrete {numero} cancelado — era sobre {r['sobre']}."
+    return f"Não há lembrete pendente com o número {numero}."
+
+
+# -----------------------------------------------------------------------------
+# CONTROLE DO COMPUTADOR
+# -----------------------------------------------------------------------------
+# Volume por simulação das teclas de mídia do teclado: funciona em qualquer
+# Windows sem instalar nada. Cada toque mexe 2%, então mudamos de dois em dois.
+_VK_MUDO, _VK_BAIXAR, _VK_SUBIR = 0xAD, 0xAE, 0xAF
+
+
+def _teclar(codigo: int, vezes: int = 1) -> None:
+    """Simula o toque numa tecla de mídia do teclado."""
+    for _ in range(vezes):
+        ctypes.windll.user32.keybd_event(codigo, 0, 0, 0)   # pressiona
+        ctypes.windll.user32.keybd_event(codigo, 0, 2, 0)   # solta
+
+
+@beta_tool
+def ajustar_volume(direcao: str, quanto: int = 20) -> str:
+    """Aumenta, diminui ou muda o volume do computador.
+
+    Use para "aumenta o som", "abaixa o volume", "muta", "tira o mudo".
+
+    Args:
+        direcao: "aumentar", "diminuir" ou "mudo" (mudo também tira o mudo).
+        quanto: De quantos por cento mexer. Ignorado quando direcao é "mudo".
+    """
+    direcao = direcao.lower().strip()
+    passos = max(1, min(50, quanto)) // 2   # cada toque mexe ~2%
+
+    if direcao.startswith("aum"):
+        _teclar(_VK_SUBIR, passos)
+        return f"Volume aumentado em cerca de {passos * 2}%."
+    if direcao.startswith(("dim", "abai", "bai")):
+        _teclar(_VK_BAIXAR, passos)
+        return f"Volume reduzido em cerca de {passos * 2}%."
+    if direcao.startswith(("mud", "mut", "sil")):
+        _teclar(_VK_MUDO)
+        return "Mudo alternado."
+
+    return f"Não entendi a direção '{direcao}'. Use aumentar, diminuir ou mudo."
+
+
+@beta_tool
+def bloquear_computador() -> str:
+    """Bloqueia a tela, exigindo a senha para voltar.
+
+    Use para "bloqueia o pc", "tranca a tela", "vou sair".
+    Não fecha nada — tudo continua aberto por trás.
+    """
+    try:
+        ctypes.windll.user32.LockWorkStation()
+        return "Computador bloqueado."
+    except Exception as e:
+        return f"Não consegui bloquear: {e}"
+
+
+@beta_tool
+def desligar_computador(cancelar: bool = False) -> str:
+    """Desliga o computador depois de um minuto de espera.
+
+    Use para "desliga o pc", "desligar o computador". Atenção: isso encerra
+    o próprio assistente. NÃO use quando o senhor disser só "tchau" ou
+    "desliga" sozinho — aí ele quer encerrar a conversa, não a máquina.
+
+    O minuto de espera é proposital: dá tempo de desistir. Para desistir,
+    chame de novo com cancelar=True.
+
+    Args:
+        cancelar: True desfaz um desligamento já agendado.
+    """
+    try:
+        if cancelar:
+            subprocess.run(["shutdown", "/a"], capture_output=True)
+            return "Desligamento cancelado."
+
+        subprocess.run(["shutdown", "/s", "/t", "60"], capture_output=True)
+        return ("O computador vai desligar em um minuto. "
+                "Peça para cancelar se mudar de ideia.")
+    except Exception as e:
+        return f"Não consegui executar o desligamento: {e}"
+
+
 # Lista entregue ao Claude a cada chamada. Para criar uma ferramenta nova,
 # escreva a função com @beta_tool acima e acrescente o nome dela aqui — não
 # é preciso mexer no system prompt nem em mais nada.
@@ -966,6 +1135,12 @@ FERRAMENTAS = [
     abrir_pasta_de_projeto,
     hora_e_clima,
     tarefas_de_hoje,
+    criar_lembrete,
+    listar_lembretes,
+    cancelar_lembrete,
+    ajustar_volume,
+    bloquear_computador,
+    desligar_computador,
 ]
 
 
@@ -1066,9 +1241,10 @@ def buscar_tarefas_hoje() -> str:
         return "Não consegui conectar ao Kronos, senhor. Verifique as credenciais do Supabase."
 
     try:
-        from datetime import timezone, timedelta
-        brasilia = timezone(timedelta(hours=-3))
-        hoje = datetime.now(brasilia).strftime("%Y-%m-%d")
+        # ZoneInfo em vez de um deslocamento fixo de -3: se o horário de
+        # verão voltar algum dia, o fuso se ajusta sozinho. É o mesmo que o
+        # resto do arquivo já usava.
+        hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).strftime("%Y-%m-%d")
 
         resposta = (
             supabase_client.table("tasks")
