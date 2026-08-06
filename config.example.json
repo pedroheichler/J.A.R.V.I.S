@@ -47,8 +47,8 @@
 
   "exigir_nome": true,
 
-  "sensibilidade_voz": 2.2,
-  "volume_minimo_voz": 180,
+  "sensibilidade_voz": 1.6,
+  "volume_minimo_voz": 120,
 
   "reconhecimento": "whisper",
   "modelo_whisper": "small",

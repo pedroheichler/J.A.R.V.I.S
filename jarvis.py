@@ -704,13 +704,62 @@ def transcrever_google(wav_buffer: io.BytesIO) -> str | None:
     return recognizer.recognize_google(audio, language="pt-BR")
 
 
+# -----------------------------------------------------------------------------
+# AJUSTE AUTOMÁTICO DA SENSIBILIDADE
+# -----------------------------------------------------------------------------
+# Depois de várias rodadas ajustando o limiar no braço, a conclusão foi que
+# chutar o número é o problema — cada sala e cada distância do microfone
+# pedem um valor diferente, e o senhor não deveria ter que descobrir isso.
+#
+# A regra agora é assimétrica de propósito:
+#
+#   Ouvir DEMAIS custa uma transcrição jogada fora — o Whisper devolve vazio
+#   e o assistente volta a escutar. Ninguém percebe.
+#
+#   Ouvir DE MENOS custa o comando do senhor. Ele fala e nada acontece.
+#
+# Então começamos sensíveis. Se o microfone estiver captando ruído em vez de
+# fala, o próprio Whisper avisa — devolvendo vazio várias vezes seguidas — e
+# aí subimos a sensibilidade sozinhos. É o único sinal confiável que temos:
+# quando ele NÃO escuta, o programa não tem como saber que perdeu algo.
+_ajuste_sensibilidade = [1.0]   # multiplica o limiar calculado
+_gravacoes_vazias = [0]         # gravou algo, mas não saiu texto
+
+VAZIAS_ATE_AJUSTAR = 3          # quantas seguidas antes de ficar menos sensível
+AJUSTE_MAXIMO = 3.0             # teto, pra não ficar surdo de vez
+
+
+def registrar_resultado_escuta(saiu_texto: bool) -> None:
+    """
+    Realimenta o ajuste automático depois de cada tentativa de escuta.
+
+    Chamada com True quando a transcrição deu texto, False quando gravou algo
+    e não saiu nada.
+    """
+    if saiu_texto:
+        _gravacoes_vazias[0] = 0
+        return
+
+    _gravacoes_vazias[0] += 1
+    if _gravacoes_vazias[0] < VAZIAS_ATE_AJUSTAR:
+        return
+
+    _gravacoes_vazias[0] = 0
+    anterior = _ajuste_sensibilidade[0]
+    _ajuste_sensibilidade[0] = min(AJUSTE_MAXIMO, anterior * 1.3)
+
+    if _ajuste_sensibilidade[0] > anterior:
+        print(f"[Escuta] Captando ruído em vez de fala — reduzindo a "
+              f"sensibilidade ({anterior:.1f}x → {_ajuste_sensibilidade[0]:.1f}x)")
+
+
 def ouvir_microfone() -> str | None:
     """
-    Captura áudio do microfone e converte em texto usando Google Speech API.
+    Captura áudio do microfone e converte em texto.
 
     Grava pelo tempo que a fala durar, em vez de uma janela fixa. O limiar é
-    calibrado a cada chamada medindo o ruído de fundo por 300 ms — assim ele
-    se adapta ao seu microfone e ao barulho da sala, sem número mágico.
+    calibrado a cada chamada medindo o ruído de fundo por 300 ms, e depois
+    corrigido pelo ajuste automático (ver registrar_resultado_escuta).
     """
     SAMPLE_RATE = 16000       # Hz — qualidade suficiente para voz
     CHUNK = 0.03              # 30 ms por pedaço
@@ -719,12 +768,12 @@ def ouvir_microfone() -> str | None:
     CHUNKS_CALIBRACAO = 10    # 300 ms medindo o silêncio da sala
     PRE_ROLL = 5              # 150 ms guardados antes da fala começar
 
-    # Quanto a fala precisa superar o ruído de fundo, e o piso absoluto.
-    # Ficam no config.json porque são o ajuste entre "não ouve o senhor" e
-    # "dispara com o ventilador". Use `python calibrar.py` para medir os
-    # números certos do seu microfone em vez de chutar.
-    FATOR_RUIDO = float(CONFIG.get("sensibilidade_voz", 2.2))
-    LIMIAR_MINIMO = float(CONFIG.get("volume_minimo_voz", 180))
+    # Ponto de partida deliberadamente sensível: é melhor gravar ruído à toa
+    # do que perder o que o senhor falou. O ajuste automático sobe daqui se
+    # perceber que está captando ruído demais.
+    # Para fixar um valor seu, medido: `python calibrar.py`.
+    FATOR_RUIDO = float(CONFIG.get("sensibilidade_voz", 1.6))
+    LIMIAR_MINIMO = float(CONFIG.get("volume_minimo_voz", 120))
 
     DEBUG = os.environ.get("JARVIS_DEBUG_FALA") == "1"
 
@@ -743,7 +792,7 @@ def ouvir_microfone() -> str | None:
                 ruidos.append(volume_rms(bloco))
             # mediana em vez de média: um estalo isolado não estraga a medida
             ruido = float(np.median(ruidos))
-            limiar = max(LIMIAR_MINIMO, ruido * FATOR_RUIDO)
+            limiar = max(LIMIAR_MINIMO, ruido * FATOR_RUIDO) * _ajuste_sensibilidade[0]
 
             if DEBUG:
                 print(f"[fala:debug] ruído de fundo={ruido:.0f} limiar={limiar:.0f}")
@@ -811,12 +860,18 @@ def ouvir_microfone() -> str | None:
         try:
             texto = transcrever_google(buffer)
         except sr.UnknownValueError:
-            return None          # ouviu som, mas não era fala inteligível
+            texto = None         # ouviu som, mas não era fala inteligível
         except sr.RequestError as e:
             print(f"[ERRO] Falha na API de voz: {e}")
             return None
 
+    # Realimenta o ajuste automático: gravou algo mas não saiu texto é o
+    # sinal de que estamos captando ruído e podemos ficar menos sensíveis.
+    registrar_resultado_escuta(bool(texto))
+
     if not texto:
+        if DEBUG:
+            print("[fala:debug] gravou, mas a transcrição saiu vazia")
         return None
 
     print(f"[Você disse] {texto}")
