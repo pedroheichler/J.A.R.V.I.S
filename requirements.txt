@@ -32,6 +32,10 @@ miniaudio
 # Integração com o Kronos
 supabase
 
+# Busca na web (DuckDuckGo) — não precisa de chave de API.
+# O httpx, usado para baixar as páginas, já vem junto com o anthropic.
+ddgs
+
 # YouTube Music — busca as músicas para tocar.
 # A busca não exige login; o controle de play/pausa/pular usa as teclas de
 # mídia do teclado, sem precisar de API nenhuma.

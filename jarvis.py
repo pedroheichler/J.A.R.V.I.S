@@ -28,6 +28,7 @@ import subprocess   # abre programas do sistema (chrome, calc, etc.)
 import sys          # exit() para encerrar o programa
 import platform     # informa ao modelo em que sistema ele está rodando
 import ctypes       # teclas de mídia e bloqueio de tela do Windows
+import re           # limpeza do HTML nas páginas lidas da web
 import threading    # roda detecção de palma em paralelo com o loop principal
 import time         # controla intervalo entre palmas
 import queue        # fila thread-safe para comunicar palma → ação
@@ -67,7 +68,7 @@ import miniaudio
 
 # urllib.parse: codifica strings para URLs (ex: "inteligência artificial"
 # vira "intelig%C3%AAncia+artificial" para funcionar numa URL)
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, unquote
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import urllib.request
@@ -313,6 +314,13 @@ resposta. "Abre o Kronos e me diz minhas tarefas" são duas ferramentas.
 Quando o senhor cumprimentar pela manhã ou pedir um resumo do dia, junte
 hora e clima COM as tarefas pendentes numa resposta só — ele quer o
 panorama, não um dado de cada vez.
+
+Pesquise na web antes de responder qualquer coisa que muda com o tempo:
+quem ocupa um cargo hoje, cotação, placar, lançamento, notícia, preço,
+versão de um programa. Seu conhecimento tem data de corte, e responder de
+memória sobre o presente é como ler um jornal velho achando que é o de
+hoje. Só responda direto o que não muda — matemática, história antiga,
+conceitos, ou o que estiver no contexto acima.
 
 Cuidado com "desliga": sozinho, ou junto de "tchau", quer dizer encerrar a
 conversa, e você deve apenas se despedir. Só desligue a máquina quando ele
@@ -1268,6 +1276,176 @@ def controlar_musica(acao: str) -> str:
             f"Use pausar, continuar, proxima ou anterior.")
 
 
+# -----------------------------------------------------------------------------
+# PESQUISA NA WEB
+# -----------------------------------------------------------------------------
+# Até aqui o assistente só sabia ABRIR uma busca no navegador — quem lia era
+# o senhor. Estas duas ferramentas deixam ele mesmo ler e responder.
+#
+# A abordagem é adaptada do OpenJarvis (Apache 2.0), que resolve o mesmo
+# problema em src/openjarvis/tools/web_search.py: DuckDuckGo para achar,
+# httpx para baixar, e limpeza por expressão regular para virar texto.
+# O DuckDuckGo não pede chave de API nenhuma.
+
+# Endereços que o assistente nunca deve buscar. Sem isto, um comando mal
+# reconhecido poderia fazer ele acessar serviços da sua própria máquina ou
+# da sua rede local — o modelo escolhe a URL, então a trava fica aqui.
+_HOSTS_PROIBIDOS = ("localhost", "127.", "0.0.0.0", "10.", "192.168.",
+                    "169.254.", "[::1]", "172.16.", "172.17.", "172.18.",
+                    "172.19.", "172.2", "172.30.", "172.31.")
+
+
+def _endereco_seguro(url: str) -> bool:
+    """Recusa endereços internos e protocolos que não sejam http(s)."""
+    endereco = url.strip().lower()
+    if not endereco.startswith(("http://", "https://")):
+        return False
+
+    dominio = endereco.split("://", 1)[1].split("/", 1)[0]
+    return not any(dominio.startswith(p) for p in _HOSTS_PROIBIDOS)
+
+
+@beta_tool
+def pesquisar_na_web(busca: str, quantidade: int = 5) -> str:
+    """Pesquisa na internet e LÊ os resultados, em vez de só abrir o navegador.
+
+    Use quando o senhor quiser saber de algo que você não sabe: notícia
+    recente, preço, resultado de jogo, documentação, qualquer coisa posterior
+    ao seu conhecimento. Devolve título, endereço e resumo de cada resultado.
+
+    Se um resumo não bastar para responder, chame ler_pagina no endereço mais
+    promissor para ver o conteúdo completo.
+
+    Para simplesmente ABRIR a busca no navegador do senhor, use
+    pesquisar_no_google.
+
+    Args:
+        busca: O que procurar.
+        quantidade: Quantos resultados trazer, de 1 a 8.
+    """
+    try:
+        from ddgs import DDGS
+        achados = list(DDGS().text(busca, max_results=max(1, min(8, quantidade))))
+    except Exception as e:
+        return f"Não consegui pesquisar agora: {e}"
+
+    if not achados:
+        return f"Nenhum resultado para '{busca}'."
+
+    partes = []
+    for r in achados:
+        partes.append(
+            f"[{r.get('title', 'sem título')}]\n"
+            f"{r.get('href', '')}\n"
+            f"{r.get('body', '')}"
+        )
+    return "\n\n".join(partes)
+
+
+def _ler_wikipedia(url: str) -> str | None:
+    """
+    Lê um artigo da Wikipédia pela API oficial.
+
+    Devolve None quando o endereço não é da Wikipédia, para o chamador
+    seguir pelo caminho normal.
+    """
+    encontrado = re.match(
+        r"https?://([a-z\-]+)\.wikipedia\.org/wiki/(.+)", url.strip(), re.I)
+    if not encontrado:
+        return None
+
+    idioma, titulo = encontrado.group(1), encontrado.group(2).split("#")[0]
+
+    try:
+        import httpx
+        resposta = httpx.get(
+            f"https://{idioma}.wikipedia.org/w/api.php",
+            params={"action": "query", "prop": "extracts", "explaintext": "1",
+                    "format": "json", "redirects": "1", "titles": unquote(titulo)},
+            # A política da Wikipédia exige que o User-Agent identifique
+            # quem está chamando E traga um contato. Sem o endereço do
+            # projeto ela devolve 403, mesmo sendo a API pública.
+            headers={"User-Agent": (
+                "Jarvis/1.0 (assistente pessoal; "
+                "https://github.com/pedroheichler/J.A.R.V.I.S)"
+            )},
+            follow_redirects=True,
+            timeout=20.0,
+        )
+        resposta.raise_for_status()
+        paginas = resposta.json()["query"]["pages"]
+        texto = next(iter(paginas.values())).get("extract", "").strip()
+    except Exception as e:
+        return f"Não consegui ler o artigo da Wikipédia: {e}"
+
+    if not texto:
+        return "Não encontrei esse artigo na Wikipédia."
+
+    LIMITE = 6000
+    return texto[:LIMITE] + (" [...texto cortado]" if len(texto) > LIMITE else "")
+
+
+@beta_tool
+def ler_pagina(url: str) -> str:
+    """Abre um endereço e devolve o texto da página, sem o HTML.
+
+    Use depois de pesquisar_na_web, quando o resumo do resultado não bastar
+    e você precisar do conteúdo inteiro para responder direito.
+
+    Args:
+        url: Endereço completo, começando com http:// ou https://.
+    """
+    if not _endereco_seguro(url):
+        return "Só posso abrir endereços públicos que comecem com http ou https."
+
+    # A Wikipédia recusa o httpx mesmo com cabeçalho de navegador — ela
+    # reconhece a assinatura da conexão, não o User-Agent. Mas mantém uma API
+    # feita para acesso automatizado, que ainda por cima devolve o texto já
+    # limpo, sem HTML para raspar.
+    texto_wiki = _ler_wikipedia(url)
+    if texto_wiki is not None:
+        return texto_wiki
+
+    try:
+        import httpx
+        resposta = httpx.get(
+            url.strip(),
+            follow_redirects=True,
+            timeout=20.0,
+            # Um User-Agent de navegador de verdade. Wikipédia e vários
+            # outros sites devolvem 403 para agentes que se identificam
+            # como robô — inclusive o do próprio OpenJarvis.
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/131.0.0.0 Safari/537.36"
+                ),
+                "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+            },
+        )
+        resposta.raise_for_status()
+    except Exception as e:
+        return f"Não consegui abrir a página: {e}"
+
+    if "application/pdf" in resposta.headers.get("content-type", ""):
+        return "Esse endereço é um PDF, que eu não consigo ler direto."
+
+    html = resposta.text
+    # Fora o que não é conteúdo: scripts e folhas de estilo levam junto o
+    # que está dentro deles, senão vira lixo no meio do texto.
+    html = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", html,
+                  flags=re.DOTALL | re.IGNORECASE)
+    texto = re.sub(r"<[^>]+>", " ", html)          # tira as tags
+    texto = re.sub(r"\s+", " ", texto).strip()     # junta os espaços
+
+    LIMITE = 6000   # o bastante para responder, sem estourar o contexto
+    if len(texto) > LIMITE:
+        texto = texto[:LIMITE] + " [...texto cortado]"
+
+    return texto or "A página não tinha texto legível."
+
+
 # Lista entregue ao Claude a cada chamada. Para criar uma ferramenta nova,
 # escreva a função com @beta_tool acima e acrescente o nome dela aqui — não
 # é preciso mexer no system prompt nem em mais nada.
@@ -1287,6 +1465,8 @@ FERRAMENTAS = [
     desligar_computador,
     tocar_musica,
     controlar_musica,
+    pesquisar_na_web,
+    ler_pagina,
 ]
 
 
