@@ -32,6 +32,11 @@ miniaudio
 # Integração com o Kronos
 supabase
 
+# YouTube Music — busca as músicas para tocar.
+# A busca não exige login; o controle de play/pausa/pular usa as teclas de
+# mídia do teclado, sem precisar de API nenhuma.
+ytmusicapi
+
 # Banco de fusos horários IANA.
 # Obrigatório no Windows: o sistema não tem a base que o zoneinfo usa, e sem
 # isso o ZoneInfo("America/Sao_Paulo") do "bom dia" falha. No Linux é inofensivo.

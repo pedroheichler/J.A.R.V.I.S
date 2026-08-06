@@ -1124,6 +1124,95 @@ def desligar_computador(cancelar: bool = False) -> str:
         return f"Não consegui executar o desligamento: {e}"
 
 
+# -----------------------------------------------------------------------------
+# YOUTUBE MUSIC
+# -----------------------------------------------------------------------------
+# O YouTube Music não tem API oficial de controle. O que funciona:
+#
+#   TOCAR   — a ytmusicapi busca a música e devolve o videoId. Abrimos a URL
+#             exata no navegador, que já começa a tocar. Busca não exige
+#             login nenhum.
+#   CONTROLAR — as teclas de mídia do teclado. O Windows entrega essas teclas
+#             para o programa que estiver tocando som, e o navegador se
+#             registra como tal. Por isso pausar e pular funcionam sem
+#             qualquer integração — é o mesmo caminho do botão do teclado.
+
+_ytmusic = None  # criado na primeira busca, reaproveitado depois
+
+# Teclas de mídia do teclado (as mesmas que existem fisicamente)
+_VK_PROXIMA, _VK_ANTERIOR = 0xB0, 0xB1
+_VK_PARAR, _VK_PLAY_PAUSE = 0xB2, 0xB3
+
+
+@beta_tool
+def tocar_musica(busca: str) -> str:
+    """Procura uma música no YouTube Music e começa a tocar.
+
+    Use para "toca alguma coisa do AC/DC", "põe Back in Black",
+    "quero ouvir MPB". Passe o que o senhor pediu, com artista se ele citou.
+
+    Args:
+        busca: Música, artista ou estilo. Ex: "Back in Black AC/DC".
+    """
+    global _ytmusic
+
+    try:
+        if _ytmusic is None:
+            from ytmusicapi import YTMusic
+            _ytmusic = YTMusic()
+
+        resultados = _ytmusic.search(busca, filter="songs", limit=1)
+    except Exception as e:
+        # Sem internet, API mudou, biblioteca faltando... cai pra busca comum
+        webbrowser.open(
+            f"https://music.youtube.com/search?q={quote_plus(busca)}")
+        return (f"Não consegui buscar direto ({e}). "
+                f"Abri a busca por '{busca}' no YouTube Music.")
+
+    if not resultados:
+        return f"Não encontrei nada para '{busca}' no YouTube Music."
+
+    musica = resultados[0]
+    artistas = ", ".join(a["name"] for a in musica.get("artists", []))
+
+    webbrowser.open(f"https://music.youtube.com/watch?v={musica['videoId']}")
+
+    de_quem = f" de {artistas}" if artistas else ""
+    return f"Tocando '{musica['title']}'{de_quem} no YouTube Music."
+
+
+@beta_tool
+def controlar_musica(acao: str) -> str:
+    """Pausa, retoma ou troca a música que está tocando.
+
+    Funciona com o YouTube Music no navegador e com qualquer outro tocador,
+    porque usa as teclas de mídia do teclado.
+
+    Atenção: pausar e continuar são a MESMA tecla, que alterna entre os dois.
+    Se o senhor pedir para pausar algo que já está pausado, vai voltar a tocar.
+
+    Args:
+        acao: "pausar", "continuar", "proxima" ou "anterior".
+    """
+    acao = acao.lower().strip()
+
+    if acao.startswith(("paus", "continu", "retom", "toc", "play")):
+        _teclar(_VK_PLAY_PAUSE)
+        return "Play/pause acionado."
+    if acao.startswith(("prox", "próx", "pul", "next", "avan")):
+        _teclar(_VK_PROXIMA)
+        return "Pulei para a próxima."
+    if acao.startswith(("ant", "volt", "prev")):
+        _teclar(_VK_ANTERIOR)
+        return "Voltei para a anterior."
+    if acao.startswith(("par", "stop")):
+        _teclar(_VK_PARAR)
+        return "Reprodução parada."
+
+    return (f"Não entendi '{acao}'. "
+            f"Use pausar, continuar, proxima ou anterior.")
+
+
 # Lista entregue ao Claude a cada chamada. Para criar uma ferramenta nova,
 # escreva a função com @beta_tool acima e acrescente o nome dela aqui — não
 # é preciso mexer no system prompt nem em mais nada.
@@ -1141,6 +1230,8 @@ FERRAMENTAS = [
     ajustar_volume,
     bloquear_computador,
     desligar_computador,
+    tocar_musica,
+    controlar_musica,
 ]
 
 
