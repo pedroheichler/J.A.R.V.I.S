@@ -32,6 +32,10 @@ miniaudio
 # Integração com o Kronos
 supabase
 
+# Desenha o logo.png na abertura do terminal.
+# Opcional: sem ele, aparece só uma moldura com o nome.
+Pillow
+
 # Busca na web (DuckDuckGo) — não precisa de chave de API.
 # O httpx, usado para baixar as páginas, já vem junto com o anthropic.
 ddgs

@@ -2182,6 +2182,96 @@ def detectar_palma():
 # LOOP PRINCIPAL
 # =============================================================================
 
+# =============================================================================
+# ABERTURA NO TERMINAL
+# =============================================================================
+# Se existir uma imagem na pasta, ela é desenhada com CARACTERES coloridos.
+# Sem imagem, sai uma moldura com o nome.
+
+def _ligar_cores_no_windows() -> None:
+    """
+    Destrava as cores ANSI no console do Windows.
+
+    O terminal do Windows nasce sem interpretar códigos de cor — sem isto
+    a tela sairia cheia de lixo tipo "[38;2;255m" em vez de cor.
+    """
+    if platform.system() != "Windows":
+        return
+    try:
+        kernel32 = ctypes.windll.kernel32
+        # 7 = saída processada + cores ANSI + quebra de linha automática
+        kernel32.SetConsoleMode(kernel32.GetStdHandle(-11), 7)
+    except Exception:
+        pass  # sem cor é feio, mas não impede nada
+
+
+def _desenhar_imagem(caminho: str, largura: int = 34) -> bool:
+    """
+    Desenha uma imagem no terminal e diz se conseguiu.
+
+    O truque: cada caractere na tela é mais alto que largo, então uma imagem
+    desenhada com um caractere por pixel sai achatada. Usando o meio-bloco
+    "▀", pintamos a metade de CIMA com a cor de um pixel e a metade de BAIXO
+    com a do pixel seguinte — dois pixels por caractere, e a proporção fica
+    correta.
+    """
+    try:
+        from PIL import Image
+    except ImportError:
+        return False
+
+    try:
+        imagem = Image.open(caminho).convert("RGB")
+    except Exception:
+        return False
+
+    # Altura pela metade porque cada linha de texto carrega 2 pixels
+    altura = max(1, int(largura * imagem.height / imagem.width / 2))
+    imagem = imagem.resize((largura, altura * 2))
+    pixels = imagem.load()
+
+    linhas = []
+    for y in range(0, altura * 2, 2):
+        linha = []
+        for x in range(largura):
+            rc, gc, bc = pixels[x, y]        # pixel de cima
+            rb, gb, bb = pixels[x, y + 1]    # pixel de baixo
+            linha.append(f"\033[38;2;{rc};{gc};{bc}m"
+                         f"\033[48;2;{rb};{gb};{bb}m▀")
+        linhas.append("".join(linha) + "\033[0m")
+
+    print("\n".join(linhas))
+    return True
+
+
+def _desenhar_moldura(nome: str) -> None:
+    """Abertura em texto, para quando não há imagem na pasta."""
+    titulo = f"  {nome.upper()}  "
+    borda = "═" * (len(titulo) + 2)
+    print(f"\033[36m")
+    print(f"   ╔{borda}╗")
+    print(f"   ║ {titulo} ║")
+    print(f"   ╚{borda}╝")
+    print("\033[0m")
+
+
+def mostrar_abertura() -> None:
+    """
+    Desenha a abertura. Procura uma imagem na pasta do projeto; se achar,
+    usa. Basta o senhor jogar um logo.png ali para trocar o visual.
+    """
+    _ligar_cores_no_windows()
+
+    pasta = os.path.dirname(os.path.abspath(__file__))
+    for arquivo in ("logo.png", "logo.jpg", "logo.jpeg", "abertura.png"):
+        caminho = os.path.join(pasta, arquivo)
+        if os.path.exists(caminho) and _desenhar_imagem(caminho):
+            print()
+            return
+
+    _desenhar_moldura(NOME_ATIVACAO)
+
+
 def main():
     """
     Loop principal do Jarvis.
@@ -2193,6 +2283,8 @@ def main():
     4. Manda pro Claude, que chama as ferramentas necessárias
     5. Volta pro passo 1
     """
+    mostrar_abertura()
+
     # Inicia detecção de palma em thread separada (daemon=True: encerra junto com o programa)
     thread_palma = threading.Thread(target=detectar_palma, daemon=True)
     thread_palma.start()
