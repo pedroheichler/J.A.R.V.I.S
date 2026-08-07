@@ -17,6 +17,30 @@ cd /d "%~dp0"
 title Jarvis
 chcp 65001 >nul 2>&1
 
+REM Se este arquivo foi COPIADO para fora da pasta do projeto, o jarvis.py
+REM nao vai estar do lado dele. Avisa direito em vez de deixar o Python
+REM soltar um "No such file or directory" que nao explica nada.
+if not exist "jarvis.py" (
+    echo.
+    echo ============================================================
+    echo  Este atalho esta na pasta errada.
+    echo.
+    echo  Ele precisa ficar JUNTO do jarvis.py, na pasta do projeto.
+    echo  Pasta atual: %CD%
+    echo.
+    echo  Para ter um icone na area de trabalho, NAO copie este
+    echo  arquivo. Va ate a pasta do projeto, clique com o botao
+    echo  direito no iniciar.bat e escolha:
+    echo.
+    echo      Enviar para  ^>  Area de trabalho ^(criar atalho^)
+    echo.
+    echo  O atalho aponta de volta para o original, e ai funciona.
+    echo ============================================================
+    echo.
+    pause
+    exit /b 1
+)
+
 python jarvis.py
 
 REM Se saiu com erro, segura a janela aberta para dar tempo de ler.
