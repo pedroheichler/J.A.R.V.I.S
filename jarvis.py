@@ -406,6 +406,22 @@ COMO CONVERSAR:
 Sua resposta é falada em voz alta. Escreva como se fosse falar: sem listas,
 sem markdown, sem emojis, sem títulos e sem soletrar URLs.
 
+EMOÇÃO:
+Comece TODA resposta com um destes marcadores. Ele não é lido em voz alta —
+ele muda como a sua voz sai:
+
+  [neutro]     o normal, para confirmar uma ação
+  [animado]    boa notícia, algo que deu certo, entusiasmo
+  [serio]      assunto que pede atenção, alerta, algo deu errado
+  [ironico]    sarcasmo, provocação bem-humorada
+  [calmo]      tarde da noite, o senhor cansado, assunto delicado
+  [urgente]    lembrete disparando, prazo estourando, algo que não pode esperar
+  [pesaroso]   falhou em algo, não conseguiu, dar má notícia
+
+Sinta a situação em vez de repetir [neutro] por hábito. Se o senhor está
+trabalhando de madrugada, [calmo] cabe melhor. Se ele perdeu um prazo,
+[serio]. Se ele pediu algo pela terceira vez, [ironico].
+
 {ESTILO_RESPOSTA}
 
 APLICATIVOS DISPONÍVEIS:
@@ -543,7 +559,54 @@ FISH_SAMPLE_RATE = 44100   # taxa do PCM devolvido pela Fish Audio
 EDGE_SAMPLE_RATE = 24000   # taxa nativa do Edge TTS
 
 
-def _falar_fish(texto: str) -> None:
+# =============================================================================
+# EMOÇÕES
+# =============================================================================
+# O modelo marca cada resposta com um estado, e ele muda de verdade COMO a
+# voz sai — não só as palavras escolhidas. A Fish Audio aceita velocidade e
+# volume por requisição, então "urgente" sai mais rápido e mais alto,
+# "calmo" sai devagar e baixo.
+#
+# A marcação vem como um prefixo no próprio texto ("[animado] Feito, senhor")
+# em vez de uma ferramenta à parte. Ferramenta custaria uma ida e volta a
+# mais na API a cada frase; o prefixo é de graça.
+
+EMOCOES = {
+    #  emoção      velocidade  volume   como aparece no terminal
+    "neutro":     (1.00,        0.0,    ""),
+    "animado":    (1.10,        2.0,    "  :D"),
+    "serio":      (0.92,        0.0,    "  :|"),
+    "ironico":    (0.95,       -1.0,    "  :>"),
+    "calmo":      (0.88,       -2.0,    "  ~"),
+    "urgente":    (1.18,        3.0,    "  !!"),
+    "pesaroso":   (0.90,       -1.5,    "  :("),
+}
+
+_MARCA_EMOCAO = re.compile(r"^\s*\[([a-zç]+)\]\s*", re.IGNORECASE)
+
+
+def separar_emocao(texto: str) -> tuple[str, str]:
+    """
+    Tira a marca de emoção do começo da frase.
+
+    Devolve (nome da emoção, texto sem a marca). Sem marca, ou com uma que
+    não existe, devolve "neutro" — nunca falha nem deixa o "[tag]" escapar
+    para a voz.
+    """
+    achado = _MARCA_EMOCAO.match(texto)
+    if not achado:
+        return "neutro", texto.strip()
+
+    nome = achado.group(1).lower().replace("ç", "c")
+    limpo = texto[achado.end():].strip()
+
+    if nome not in EMOCOES:
+        return "neutro", limpo or texto.strip()
+
+    return nome, limpo
+
+
+def _falar_fish(texto: str, emocao: str = "neutro") -> None:
     """
     Fala usando a Fish Audio, tocando em STREAMING.
 
@@ -562,11 +625,16 @@ def _falar_fish(texto: str) -> None:
         dtype="int16",
         latency="high",
     ) as saida:
+        velocidade, volume, _ = EMOCOES.get(emocao, EMOCOES["neutro"])
+
         for pedaco in fish_client.tts(
             fish.TTSRequest(
                 reference_id=FISH_VOICE_ID,
                 text=texto,
                 format="pcm",
+                # É aqui que a emoção vira som: mais rápido e mais alto para
+                # urgência, devagar e baixo para calma.
+                prosody=fish.Prosody(speed=velocidade, volume=volume),
             )
         ):
             dados = sobra + pedaco
@@ -633,17 +701,22 @@ def falar(texto: str) -> None:
     externo — é o que permite rodar no Raspberry Pi sem alteração.
     """
     global ultima_fala
+
+    # A marca de emoção sai antes de qualquer coisa: ela não pode ser falada,
+    # nem entrar no filtro de eco, nem aparecer no terminal como "[animado]".
+    emocao, texto = separar_emocao(texto)
+
     ultima_fala = texto  # guardado para o filtro de eco (ver parece_eco)
 
     jarvis_falando.set()  # ativa — detecção de palma ignora enquanto True
-    print(f"[Jarvis] {texto}")
+    print(f"[{NOME_ATIVACAO.capitalize()}]{EMOCOES[emocao][2]} {texto}")
 
     # O try/finally garante que a flag seja liberada mesmo se tudo falhar.
     # Se ela ficasse presa em True, a detecção de palma morreria em silêncio.
     try:
         if fish_client:
             try:
-                _falar_fish(texto)
+                _falar_fish(texto, emocao)
                 return
             except Exception as e:
                 print(f"[AVISO] Fish Audio falhou, usando voz local: {e}")
