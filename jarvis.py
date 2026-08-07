@@ -199,8 +199,14 @@ def montar_mapa(itens: dict) -> tuple[dict, list[str]]:
     Aceita as duas formas no JSON:
         "calculadora": "calc"
         "calculadora": {"caminho": "calc", "apelidos": ["calc"]}
+
+    O caminho pode ser uma LISTA quando o programa precisa de argumentos.
+    O Valorant, por exemplo, não abre sozinho: quem abre é o Riot Client,
+    e é preciso dizer a ele qual jogo lançar.
+        "caminho": ["...\\RiotClientServices.exe",
+                    "--launch-product=valorant", "--launch-patchline=live"]
     """
-    mapa: dict[str, str] = {}
+    mapa: dict[str, str | list[str]] = {}
     nomes: list[str] = []
 
     for nome, dados in itens.items():
@@ -216,6 +222,40 @@ def montar_mapa(itens: dict) -> tuple[dict, list[str]]:
                 mapa[apelido.lower()] = caminho
 
     return mapa, sorted(nomes)
+
+
+def procurar_cadastrado(pedido: str, mapa: dict):
+    """
+    Acha um item cadastrado, tolerando apelido e erro de reconhecimento.
+
+    O modelo só enxerga os NOMES oficiais na lista — os apelidos ficam
+    escondidos para não poluir o que ele lê em voz alta. Só que aí, quando o
+    senhor diz "vava", ele às vezes deduz que é o Valorant e às vezes desiste.
+
+    Aqui a busca é feita em duas etapas: primeiro o nome exato (cobre os
+    apelidos cadastrados), depois por semelhança (cobre o que o microfone
+    entendeu torto e o que ninguém cadastrou).
+
+    Devolve (o que abrir, o nome que casou) ou (None, "").
+    """
+    procurado = " ".join(pedido.lower().split())
+
+    exato = mapa.get(procurado)
+    if exato:
+        return exato, procurado
+
+    melhor, nota_melhor = "", 0.0
+    for chave in mapa:
+        nota = SequenceMatcher(None, procurado, chave).ratio()
+        if nota > nota_melhor:
+            melhor, nota_melhor = chave, nota
+
+    # 0.7 é alto o bastante para "balorant" casar com "valorant" e baixo o
+    # bastante para "photoshop" não casar com nada.
+    if nota_melhor >= 0.7:
+        return mapa[melhor], melhor
+
+    return None, ""
 
 
 CONFIG = carregar_config()
@@ -379,8 +419,13 @@ todo: "Kronos" vira "Chronos", "Jarvis" vira "Chaves", "Nexpeed" vira "next
 speed". Quando o que o senhor pediu SOA como um item das listas acima, use o
 item da lista — foi o microfone que errou, não ele.
 
-Se não corresponder a nada das listas, aí sim diga que não está cadastrado.
-Nunca invente um programa ou pasta que não esteja listado.
+As listas mostram só os nomes oficiais. As ferramentas conhecem APELIDOS que
+não aparecem aí — "vava" abre o Valorant, "zap" abre o WhatsApp. Então quando
+o senhor pedir algo que soe como programa ou projeto, CHAME a ferramenta e
+deixe ela procurar. Só diga que não está cadastrado depois que a ferramenta
+responder que não achou.
+
+Nunca invente um programa ou pasta: o que a ferramenta recusar, está recusado.
 
 CONTEXTO DA CONVERSA:
 Você recebe as mensagens anteriores desta sessão. Quando o senhor disser "ele",
@@ -1046,16 +1091,22 @@ def abrir_aplicativo(app: str) -> str:
         app: Nome do aplicativo em minúsculas, exatamente como aparece na
             lista de aplicativos disponíveis.
     """
-    caminho = APPS.get(app.lower().strip())
+    caminho, achado = procurar_cadastrado(app, APPS)
     if not caminho:
         return f"O aplicativo '{app}' não está cadastrado na lista de aplicativos."
 
+    # No config, o caminho pode ser um texto simples ou uma lista com o
+    # programa e seus argumentos. Normaliza para lista dos dois jeitos.
+    partes = caminho if isinstance(caminho, list) else [caminho]
+
+    # os.path.expandvars resolve %USERNAME% e outras variáveis do Windows
+    comando = [os.path.expandvars(p) for p in partes]
+
     try:
-        # os.path.expandvars resolve %USERNAME% e outras variáveis do Windows
-        subprocess.Popen([os.path.expandvars(caminho)])
+        subprocess.Popen(comando)
         return f"Aplicativo '{app}' aberto."
     except FileNotFoundError:
-        return f"'{app}' está cadastrado, mas o executável não existe em {caminho}."
+        return f"'{app}' está cadastrado, mas o executável não existe em {comando[0]}."
     except Exception as e:
         return f"Falha ao abrir '{app}': {e}"
 
@@ -1119,7 +1170,7 @@ def abrir_pasta_de_projeto(pasta: str) -> str:
         pasta: Nome do projeto em minúsculas, como na lista de projetos
             disponíveis.
     """
-    caminho = PASTAS.get(pasta.lower().strip())
+    caminho, _ = procurar_cadastrado(pasta, PASTAS)
     if not caminho:
         return f"O projeto '{pasta}' não está cadastrado na lista de projetos."
 

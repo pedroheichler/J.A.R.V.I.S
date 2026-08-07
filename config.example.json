@@ -100,6 +100,15 @@
     "whatsapp": {
       "caminho": "C:\\Users\\%USERNAME%\\AppData\\Local\\WhatsApp\\WhatsApp.exe",
       "apelidos": ["zap", "zap zap"]
+    },
+    "valorant": {
+      "_nota": "Exemplo de programa que precisa de argumentos: quem abre o jogo e o Riot Client.",
+      "caminho": [
+        "C:\\Riot Games\\Riot Client\\RiotClientServices.exe",
+        "--launch-product=valorant",
+        "--launch-patchline=live"
+      ],
+      "apelidos": ["vava", "valo"]
     }
   },
 
