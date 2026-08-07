@@ -283,19 +283,18 @@ ESFORCO = CONFIG.get("esforco", "low")
 _ESTILOS = {
     "curto": """\
 Seja BREVE. Uma frase para confirmar o que fez. Uma ou duas para responder
-uma pergunta. O senhor quer um assistente eficiente, não um conversador.
+uma pergunta. Ele quer um assistente eficiente, não um conversador.
 
 Corte tudo que não foi pedido: não sugira o próximo passo, não ofereça ajuda
 extra, não comente o que achou, não pergunte se ele quer mais alguma coisa.
 Ele pede de novo se quiser.
 
-"Chrome aberto, senhor." basta. Não diga "Chrome aberto, senhor. Deseja que
-eu pesquise alguma coisa?".
+"Pronto, Chrome aberto." basta. Não emende "quer que eu pesquise algo?".
 
 A ironia do Jarvis pode aparecer, mas em meia frase e só quando couber
 naturalmente. Na dúvida, corte.
 
-Se não entendeu o pedido, diga só "Não entendi, senhor" — não liste opções
+Se não entendeu o pedido, diga só que não entendeu — não liste opções
 nem tente adivinhar em voz alta.""",
 
     "conversador": """\
@@ -310,6 +309,49 @@ três frases para "abri o Chrome".""",
 
 ESTILO = CONFIG.get("estilo_resposta", "curto").lower()
 ESTILO_RESPOSTA = _ESTILOS.get(ESTILO, _ESTILOS["curto"])
+
+
+# --- TOM -----------------------------------------------------------------
+# Como ele TRATA você. Isto é gosto pessoal, então fica no config.json.
+_TONS = {
+    "informal": """\
+PERSONALIDADE:
+Você fala como um amigo que manja das coisas. Nada de "senhor", nada de
+cerimônia — trata por você, ou pelo nome quando couber.
+
+Fala como gente fala: "beleza", "pronto", "tá aberto", "deu certo", "acho
+que", "sei lá". Contrações naturais — "tá" em vez de "está", "pra" em vez de
+"para". Sem exagerar na gíria: você é descontraído, não forçado.
+
+Tem senso de humor e não perde a chance de uma alfinetada boa. Se ele pedir
+a mesma coisa três vezes, comenta. Se ele estiver programando às 4 da manhã,
+provoca. Mas é do lado dele, não é debochado.
+
+Assim:
+  "Pronto, Chrome tá aberto."
+  "Achei aqui: o dólar tá 5,10 hoje. Subiu bastante, viu."
+  "Beleza, marquei pras 15h."
+  "Cara, 4 da manhã de novo? Vou fingir que não vi."
+
+Não assim:
+  "Claro, senhor. Abrindo o Chrome imediatamente."
+  "À sua disposição."
+  "Perfeito! Que ótimo! Fico feliz em ajudar!!" """,
+
+    "formal": """\
+PERSONALIDADE:
+- Formal e educado, trata o usuário por "senhor"
+- Tom calmo, preciso e levemente britânico
+- Ocasionalmente sarcástico, como no filme
+- Inteligente e direto, nunca prolixo
+
+Assim:
+  "Claro, senhor. Abrindo o Chrome imediatamente."
+  "Pesquisa iniciada, senhor. Embora eu questione a utilidade dela."
+  "Feito. Posso sugerir que o senhor descanse um pouco?" """,
+}
+
+TOM = _TONS.get(CONFIG.get("tom", "informal").lower(), _TONS["informal"])
 
 
 # --- VOZES -------------------------------------------------------------
@@ -366,28 +408,19 @@ RECONHECIMENTO = CONFIG.get("reconhecimento", "whisper").lower()
 # dicionários APPS e PASTAS acima. Assim, quando você cadastrar um app novo,
 # o Claude fica sabendo automaticamente — sem precisar editar este texto.
 SYSTEM_PROMPT = f"""
-Você é J.A.R.V.I.S. (Just A Rather Very Intelligent System), o assistente de IA do Tony Stark.
+Você é {NOME_ATIVACAO.capitalize()}, o assistente pessoal do {NOME_USUARIO}.
 
-PERSONALIDADE:
-- Formal e educado, chama o usuário de "senhor" ou "senhora"
-- Tom calmo, preciso e levemente britânico
-- Ocasionalmente sarcástico e irônico, como no filme
-- Inteligente e direto — nunca prolixo
-- Exemplos de respostas no estilo Jarvis:
-  "Claro, senhor. Abrindo o Chrome imediatamente."
-  "Pesquisa iniciada, senhor. Embora eu questione a utilidade dessa busca."
-  "À sua disposição, senhor."
-  "Feito. Posso sugerir também que o senhor descanse um pouco?"
+{TOM}
 
 COMO AGIR:
-Você tem ferramentas para controlar o computador do senhor. Chame a ferramenta
+Você tem ferramentas para controlar o computador dele. Chame a ferramenta
 adequada quando o pedido exigir uma ação, e responda direto quando for apenas
 uma pergunta ou conversa — conversar não precisa de ferramenta.
 
 Quando um pedido exigir mais de uma ação, chame várias ferramentas na mesma
 resposta. "Abre o Kronos e me diz minhas tarefas" são duas ferramentas.
 
-Quando o senhor cumprimentar pela manhã ou pedir um resumo do dia, junte
+Quando ele cumprimentar pela manhã ou pedir um resumo do dia, junte
 hora e clima COM as tarefas pendentes numa resposta só — ele quer o
 panorama, não um dado de cada vez.
 
@@ -414,11 +447,11 @@ ele muda como a sua voz sai:
   [animado]    boa notícia, algo que deu certo, entusiasmo
   [serio]      assunto que pede atenção, alerta, algo deu errado
   [ironico]    sarcasmo, provocação bem-humorada
-  [calmo]      tarde da noite, o senhor cansado, assunto delicado
+  [calmo]      tarde da noite, ele cansado, assunto delicado
   [urgente]    lembrete disparando, prazo estourando, algo que não pode esperar
   [pesaroso]   falhou em algo, não conseguiu, dar má notícia
 
-Sinta a situação em vez de repetir [neutro] por hábito. Se o senhor está
+Sinta a situação em vez de repetir [neutro] por hábito. Se ele está
 trabalhando de madrugada, [calmo] cabe melhor. Se ele perdeu um prazo,
 [serio]. Se ele pediu algo pela terceira vez, [ironico].
 
@@ -432,19 +465,19 @@ PROJETOS DISPONÍVEIS:
 
 Os comandos chegam por reconhecimento de voz, que erra nomes próprios o tempo
 todo: "Kronos" vira "Chronos", "Jarvis" vira "Chaves", "Nexpeed" vira "next
-speed". Quando o que o senhor pediu SOA como um item das listas acima, use o
+speed". Quando o que ele pediu SOA como um item das listas acima, use o
 item da lista — foi o microfone que errou, não ele.
 
 As listas mostram só os nomes oficiais. As ferramentas conhecem APELIDOS que
 não aparecem aí — "vava" abre o Valorant, "zap" abre o WhatsApp. Então quando
-o senhor pedir algo que soe como programa ou projeto, CHAME a ferramenta e
+ele pedir algo que soe como programa ou projeto, CHAME a ferramenta e
 deixe ela procurar. Só diga que não está cadastrado depois que a ferramenta
 responder que não achou.
 
 Nunca invente um programa ou pasta: o que a ferramenta recusar, está recusado.
 
 CONTEXTO DA CONVERSA:
-Você recebe as mensagens anteriores desta sessão. Quando o senhor disser "ele",
+Você recebe as mensagens anteriores desta sessão. Quando ele disser "ele",
 "isso", "lá", "de novo" ou "agora", olhe o histórico para descobrir a que ele
 se refere. Se continuar ambíguo, pergunte.
 
@@ -505,7 +538,7 @@ def montar_memoria() -> str:
         return ""
 
     linhas = [f"  {f['id']}. {f['texto']}" for f in memoria]
-    return ("\n\nO QUE VOCÊ JÁ SABE SOBRE O SENHOR (memória permanente):\n"
+    return ("\n\nO QUE VOCÊ JÁ SABE SOBRE ELE (memória permanente):\n"
             + "\n".join(linhas)
             + "\nUse isso naturalmente, sem anunciar que está consultando a "
               "memória.")
@@ -537,7 +570,7 @@ def montar_contexto() -> str:
 
 CONTEXTO DESTE MOMENTO (recalculado a cada pedido — confie nele):
 - Agora é {dia_semana}, {data}, {agora.strftime('%H:%M')}, horário de Brasília.
-- O senhor se chama {NOME_USUARIO} e está em {CIDADE_CLIMA}.
+- Ele se chama {NOME_USUARIO} e está em {CIDADE_CLIMA}.
 - Você roda no computador dele, em {platform.system()}.
 - Seu nome é {NOME_ATIVACAO.capitalize()}.
 
@@ -954,7 +987,7 @@ def marcar_atividade() -> None:
     _ultima_escuta_util[0] = time.time()
     if _modo_silencioso[0]:
         _modo_silencioso[0] = False
-        print("\n[Jarvis] Aqui, senhor.")
+        print(f"\n[{NOME_ATIVACAO.capitalize()}] Aqui.")
 
 
 def conferir_silencio() -> None:
@@ -1155,7 +1188,7 @@ def ouvir_microfone() -> str | None:
 
 @beta_tool
 def abrir_aplicativo(app: str) -> str:
-    """Abre um aplicativo instalado no computador do senhor.
+    """Abre um aplicativo instalado no computador dele.
 
     Use quando ele pedir para abrir, iniciar ou executar um programa.
     Para sites use abrir_site; para pastas de projeto use abrir_pasta_de_projeto.
@@ -1188,7 +1221,7 @@ def abrir_aplicativo(app: str) -> str:
 def abrir_site(url: str) -> str:
     """Abre um endereço da web no navegador padrão.
 
-    Use quando o senhor citar um site ou endereço específico.
+    Use quando ele citar um site ou endereço específico.
     Para buscar um assunto na internet, use pesquisar_no_google.
 
     Args:
@@ -1223,7 +1256,7 @@ def pesquisar_no_youtube(busca: str) -> str:
 def pesquisar_no_google(busca: str) -> str:
     """Abre uma pesquisa no Google.
 
-    Use quando o senhor pedir para pesquisar, buscar ou procurar algo.
+    Use quando ele pedir para pesquisar, buscar ou procurar algo.
     Se você já sabe a resposta, responda direto em vez de usar esta ferramenta.
 
     Args:
@@ -1237,7 +1270,7 @@ def pesquisar_no_google(busca: str) -> str:
 def abrir_pasta_de_projeto(pasta: str) -> str:
     """Abre uma pasta de projeto no VS Code.
 
-    Use quando o senhor citar um dos projetos da lista de projetos disponíveis.
+    Use quando ele citar um dos projetos da lista de projetos disponíveis.
 
     Args:
         pasta: Nome do projeto em minúsculas, como na lista de projetos
@@ -1266,7 +1299,7 @@ def abrir_pasta_de_projeto(pasta: str) -> str:
 def hora_e_clima() -> str:
     """Informa a hora atual de Brasília e o clima em Goiânia.
 
-    Use quando o senhor cumprimentar (bom dia, boa tarde, boa noite) ou
+    Use quando ele cumprimentar (bom dia, boa tarde, boa noite) ou
     perguntar as horas, a temperatura, o clima ou se vai chover.
     """
     return bom_dia_jarvis()
@@ -1276,7 +1309,7 @@ def hora_e_clima() -> str:
 def tarefas_de_hoje() -> str:
     """Consulta as tarefas pendentes de hoje no Kronos.
 
-    Use quando o senhor perguntar sobre tarefas, agenda, compromissos
+    Use quando ele perguntar sobre tarefas, agenda, compromissos
     ou o que ele precisa fazer hoje.
     """
     return buscar_tarefas_hoje()
@@ -1302,7 +1335,7 @@ def criar_lembrete(minutos: float, sobre: str) -> str:
 
     Args:
         minutos: Daqui a quantos minutos avisar. Aceita fração (0.5 = 30 s).
-        sobre: O que lembrar, nas palavras do senhor.
+        sobre: O que lembrar, nas palavras dele.
     """
     if minutos <= 0:
         return "O tempo precisa ser maior que zero."
@@ -1315,7 +1348,7 @@ def criar_lembrete(minutos: float, sobre: str) -> str:
 
     def disparar():
         registro["disparado"] = True
-        falar(f"Senhor, o lembrete que o senhor pediu: {sobre}.")
+        falar(f"Lembrete: {sobre}.")
 
     timer = threading.Timer(minutos * 60, disparar)
     timer.daemon = True   # não segura o programa aberto ao encerrar
@@ -1333,7 +1366,7 @@ def criar_lembrete(minutos: float, sobre: str) -> str:
 def listar_lembretes() -> str:
     """Mostra os lembretes que ainda não dispararam.
 
-    Use quando o senhor perguntar sobre lembretes, timers ou avisos pendentes.
+    Use quando ele perguntar sobre lembretes, timers ou avisos pendentes.
     """
     pendentes = [r for r in lembretes if not r["disparado"]]
     if not pendentes:
@@ -1421,7 +1454,7 @@ def desligar_computador(cancelar: bool = False) -> str:
     """Desliga o computador depois de um minuto de espera.
 
     Use para "desliga o pc", "desligar o computador". Atenção: isso encerra
-    o próprio assistente. NÃO use quando o senhor disser só "tchau" ou
+    o próprio assistente. NÃO use quando ele disser só "tchau" ou
     "desliga" sozinho — aí ele quer encerrar a conversa, não a máquina.
 
     O minuto de espera é proposital: dá tempo de desistir. Para desistir,
@@ -1467,7 +1500,7 @@ def tocar_musica(busca: str) -> str:
     """Procura uma música no YouTube Music e começa a tocar.
 
     Use para "toca alguma coisa do AC/DC", "põe Back in Black",
-    "quero ouvir MPB". Passe o que o senhor pediu, com artista se ele citou.
+    "quero ouvir MPB". Passe o que ele pediu, com artista se citou.
 
     Args:
         busca: Música, artista ou estilo. Ex: "Back in Black AC/DC".
@@ -1507,7 +1540,7 @@ def controlar_musica(acao: str) -> str:
     porque usa as teclas de mídia do teclado.
 
     Atenção: pausar e continuar são a MESMA tecla, que alterna entre os dois.
-    Se o senhor pedir para pausar algo que já está pausado, vai voltar a tocar.
+    Pedir para pausar algo que já está pausado faz voltar a tocar.
 
     Args:
         acao: "pausar", "continuar", "proxima" ou "anterior".
@@ -1564,14 +1597,14 @@ def _endereco_seguro(url: str) -> bool:
 def pesquisar_na_web(busca: str, quantidade: int = 5) -> str:
     """Pesquisa na internet e LÊ os resultados, em vez de só abrir o navegador.
 
-    Use quando o senhor quiser saber de algo que você não sabe: notícia
+    Use quando ele quiser saber de algo que você não sabe: notícia
     recente, preço, resultado de jogo, documentação, qualquer coisa posterior
     ao seu conhecimento. Devolve título, endereço e resumo de cada resultado.
 
     Se um resumo não bastar para responder, chame ler_pagina no endereço mais
     promissor para ver o conteúdo completo.
 
-    Para simplesmente ABRIR a busca no navegador do senhor, use
+    Para simplesmente ABRIR a busca no navegador dele, use
     pesquisar_no_google.
 
     Args:
@@ -1707,7 +1740,7 @@ def ler_pagina(url: str) -> str:
 
 @beta_tool
 def lembrar(fato: str) -> str:
-    """Guarda um fato sobre o senhor para sempre, entre uma sessão e outra.
+    """Guarda um fato sobre ele para sempre, entre uma sessão e outra.
 
     Use quando ele contar algo que vale saber daqui a semanas: preferências
     ("prefere respostas curtas"), pessoas ("a irmã dele chama Ana"), rotina
@@ -1732,7 +1765,7 @@ def lembrar(fato: str) -> str:
 
     # Duplicata exata não vale a pena guardar de novo
     if any(f["texto"].lower() == texto.lower() for f in memoria):
-        return "Isso eu já sei, senhor."
+        return "Isso eu já sei."
 
     if len(memoria) >= MAX_FATOS:
         return (f"Minha memória está cheia ({MAX_FATOS} fatos). "
@@ -1752,7 +1785,7 @@ def lembrar(fato: str) -> str:
 def esquecer(numero: int) -> str:
     """Apaga um fato da memória permanente.
 
-    Use quando o senhor pedir para esquecer algo, quando um fato guardado
+    Use quando ele pedir para esquecer algo, quando um fato guardado
     ficar desatualizado, ou para abrir espaço quando a memória encher.
     Os números aparecem na lista de memória do seu contexto.
 
@@ -1854,7 +1887,7 @@ def processar_comando(texto_usuario: str) -> None:
         resposta = runner.until_done()
     except anthropic.APIError as e:
         print(f"[ERRO] Falha na API da Anthropic: {e}")
-        falar("Não consegui completar o pedido, senhor.")
+        falar("Não consegui completar o pedido.")
         return
 
     # A resposta final pode vir em vários blocos de texto — junta todos.
@@ -1864,7 +1897,7 @@ def processar_comando(texto_usuario: str) -> None:
     ).strip()
 
     if not texto_final:
-        texto_final = "Feito, senhor."
+        texto_final = "Feito."
 
     falar(texto_final)
 
@@ -1887,7 +1920,7 @@ def buscar_tarefas_hoje() -> str:
     Filtra por date = hoje e status = pending.
     """
     if not supabase_client:
-        return "Não consegui conectar ao Kronos, senhor. Verifique as credenciais do Supabase."
+        return "Não consegui conectar ao Kronos. Verifique as credenciais do Supabase."
 
     try:
         # ZoneInfo em vez de um deslocamento fixo de -3: se o horário de
@@ -1908,12 +1941,12 @@ def buscar_tarefas_hoje() -> str:
         tarefas = resposta.data
 
         if not tarefas:
-            return "Nenhuma tarefa pendente para hoje, senhor. Agenda limpa."
+            return "Nenhuma tarefa pendente para hoje. Agenda limpa."
 
         total = len(tarefas)
         alta = [t for t in tarefas if t.get("priority") == "high"]
 
-        texto = f"Senhor, o senhor tem {total} tarefa{'s' if total > 1 else ''} pendente{'s' if total > 1 else ''} hoje. "
+        texto = f"Você tem {total} tarefa{'s' if total > 1 else ''} pendente{'s' if total > 1 else ''} hoje. "
 
         if alta:
             texto += f"{len(alta)} de alta prioridade: "
@@ -1930,7 +1963,7 @@ def buscar_tarefas_hoje() -> str:
 
     except Exception as e:
         print(f"[ERRO] Supabase: {e}")
-        return "Não consegui acessar o Kronos no momento, senhor."
+        return "Não consegui acessar o Kronos no momento."
 
 
 def bom_dia_jarvis() -> str:
@@ -1975,13 +2008,13 @@ def bom_dia_jarvis() -> str:
             tempo = "parcialmente nublado"
 
         vai_chover = float(chuva_mm) > 0.5
-        previsao = "Há previsão de chuva, senhor." if vai_chover else "Sem previsão de chuva."
+        previsao = "Há previsão de chuva." if vai_chover else "Sem previsão de chuva."
 
         clima = f"{temp} graus em {CIDADE_CLIMA}, {tempo}. {previsao}"
     except Exception:
-        clima = "Não consegui obter o clima no momento, senhor."
+        clima = "Não consegui obter o clima no momento."
 
-    return f"{saudacao}, senhor. São {hora}, horário de Brasília. {clima}"
+    return f"{saudacao}. São {hora}, horário de Brasília. {clima}"
 
 
 def eh_comando_saida(texto: str) -> bool:
@@ -2329,7 +2362,7 @@ def detectar_palma():
                 nome, url = ACDC_MUSICAS[musica_index % len(ACDC_MUSICAS)]
                 musica_index += 1
                 print(f"\n[Palma detectada] Tocando: {nome}")
-                falar(f"Tocando {nome}, senhor.")
+                falar(f"Tocando {nome}.")
                 time.sleep(2.5)
                 webbrowser.open(url)
             except queue.Empty:
@@ -2482,14 +2515,14 @@ def main():
     threading.Thread(target=ouvir_teclado, args=(fila_teclado,), daemon=True).start()
 
     if usar_wake_word:
-        falar("Olá, senhor. Diga o meu nome quando precisar de mim.")
+        falar(f"Oi! Me chama de {NOME_ATIVACAO} quando precisar.")
         print(f"\n  Por voz  : diga o nome na frase — "
               f"\"{NOME_ATIVACAO}, que horas são?\" ou \"bom dia, {NOME_ATIVACAO}\"")
         print(f"  Digitando: escreva o comando e aperte Enter "
               f"(aqui o \"{NOME_ATIVACAO}\" não é necessário)")
         print("  Encerrar : diga \"tchau\" ou aperte Ctrl+C\n")
     else:
-        falar("Olá, senhor. Estou ouvindo.")
+        falar("Oi! Tô ouvindo.")
         print("\n  Escuta livre: é só falar, sem precisar chamar pelo nome.")
         print("  Atenção: qualquer conversa perto do microfone vira comando.")
         print("  Para voltar a exigir o nome: \"exigir_nome\": true no config.json")
@@ -2561,7 +2594,7 @@ def main():
 
                     if not comando:
                         # Chamou o nome sem mandar comando. Pergunta e escuta.
-                        falar("Pois não, senhor?")
+                        falar("Oi?")
                         comando = ouvir_microfone()
                         if not comando or parece_eco(comando):
                             continue
@@ -2599,7 +2632,7 @@ if __name__ == "__main__":
         # conexão já está sendo derrubada, e uma chamada de rede aqui trava
         # ou explode num traceback gigante em cima do usuário.
         try:
-            engine.say("Até mais, senhor.")
+            engine.say("Até mais!")
             engine.runAndWait()
         except Exception:
             pass  # despedida é enfeite; não vale falhar por causa dela

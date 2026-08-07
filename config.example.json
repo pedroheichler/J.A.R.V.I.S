@@ -27,6 +27,9 @@
     "estilo_resposta: 'curto' responde como uma Alexa — confirma e cala.",
     "'conversador' comenta, opina e sugere o próximo passo.",
     "",
+    "tom: 'informal' trata por você, fala como amigo. 'formal' é o Jarvis",
+    "clássico, de 'senhor' e tom britânico.",
+    "",
     "modelo/esforco: o botão entre inteligência, velocidade e custo.",
     "esforco 'low' responde rápido (bom pra voz); 'medium' e 'high' pensam",
     "mais, mas demoram mais e gastam mais.",
@@ -42,6 +45,7 @@
   "modelo": "claude-sonnet-5",
   "esforco": "medium",
   "estilo_resposta": "curto",
+  "tom": "informal",
 
   "voz_fish": "a5b93aeddcc948c19ea04f0afe9d178c",
   "voz_edge": "pt-BR-AntonioNeural",
