@@ -273,8 +273,15 @@ NOME_USUARIO = CONFIG.get("nome_usuario", "senhor")
 
 # Modelo e esforço de raciocínio — configuráveis porque são o botão de
 # ajuste entre inteligência, velocidade e custo. Ver processar_comando().
-MODELO = CONFIG.get("modelo", "claude-opus-5")
+MODELO = CONFIG.get("modelo", "claude-sonnet-5")
 ESFORCO = CONFIG.get("esforco", "low")
+
+# Só os modelos da geração 5 aceitam o parâmetro "effort". Mandar ele para um
+# Haiku 4.5 devolve 400 e derruba TODOS os comandos — descoberto trocando o
+# modelo no config para comparar os dois.
+MODELO_ACEITA_ESFORCO = any(
+    marca in MODELO for marca in ("opus-5", "sonnet-5", "fable-5")
+)
 
 # --- ESTILO DE RESPOSTA -------------------------------------------------
 # "curto" imita uma Alexa: confirma e cala. "conversador" comenta, sugere e
@@ -1909,8 +1916,10 @@ def processar_comando(texto_usuario: str) -> None:
             max_tokens=3000,
             # effort regula quanto ele raciocina antes de falar. "medium"
             # equilibra: pensa o suficiente pra responder bem, sem a espera
-            # que o senhor sentiria de ouvido. Ajustável no config.json.
-            output_config={"effort": ESFORCO},
+            # que se sente de ouvido. Ajustável no config.json.
+            # Vai só para os modelos que aceitam — ver MODELO_ACEITA_ESFORCO.
+            **({"output_config": {"effort": ESFORCO}}
+               if MODELO_ACEITA_ESFORCO else {}),
             # Fixo, palavra por palavra, em todas as chamadas — é o que
             # permite o cache funcionar. O que muda vai na pergunta.
             #
