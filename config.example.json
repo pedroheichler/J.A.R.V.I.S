@@ -30,6 +30,9 @@
     "tom: 'informal' trata por você, fala como amigo. 'formal' é o Jarvis",
     "clássico, de 'senhor' e tom britânico.",
     "",
+    "humor: 'leve' é a ironia comum. 'negro' é deadpan mórbido, humor de",
+    "forca — sobre a situação e o absurdo, nunca sobre quem alguém é.",
+    "",
     "modelo/esforco: o botão entre inteligência, velocidade e custo.",
     "esforco 'low' responde rápido (bom pra voz); 'medium' e 'high' pensam",
     "mais, mas demoram mais e gastam mais.",
@@ -46,6 +49,7 @@
   "esforco": "medium",
   "estilo_resposta": "curto",
   "tom": "informal",
+  "humor": "leve",
 
   "voz_fish": "a5b93aeddcc948c19ea04f0afe9d178c",
   "voz_edge": "pt-BR-AntonioNeural",
