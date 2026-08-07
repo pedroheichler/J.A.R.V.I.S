@@ -815,6 +815,42 @@ def transcrever_google(wav_buffer: io.BytesIO) -> str | None:
 _ajuste_sensibilidade = [1.0]   # multiplica o limiar calculado
 _gravacoes_vazias = [0]         # gravou algo, mas não saiu texto
 
+# -----------------------------------------------------------------------------
+# MODO SILENCIOSO
+# -----------------------------------------------------------------------------
+# Escutando o tempo todo, o terminal enche de "Ouvindo..." a cada seis
+# segundos — em cinco minutos parado, são umas cinquenta linhas de nada.
+#
+# Passado esse tempo sem ninguém falar, ele apenas PARA DE ANUNCIAR. Continua
+# escutando exatamente igual: nada é desligado, nenhum comando se perde. Na
+# primeira coisa que reconhecer, volta a mostrar tudo.
+_modo_silencioso = [False]
+_ultima_escuta_util = [time.time()]
+
+SILENCIO_ATE_CALAR = 5 * 60     # 5 minutos
+FALHAS_ATE_DESISTIR = 5         # erros seguidos antes de largar o microfone
+
+
+def marcar_atividade() -> None:
+    """Alguém falou: acorda o terminal se ele estava quieto."""
+    _ultima_escuta_util[0] = time.time()
+    if _modo_silencioso[0]:
+        _modo_silencioso[0] = False
+        print("\n[Jarvis] Aqui, senhor.")
+
+
+def conferir_silencio() -> None:
+    """Entra no modo silencioso depois de tempo demais sem conversa."""
+    if _modo_silencioso[0]:
+        return
+    if time.time() - _ultima_escuta_util[0] < SILENCIO_ATE_CALAR:
+        return
+
+    _modo_silencioso[0] = True
+    minutos = SILENCIO_ATE_CALAR // 60
+    print(f"\n[Jarvis] Sem novidades há {minutos} minutos — vou ficar quieto. "
+          f"Continuo escutando; é só falar.\n")
+
 VAZIAS_ATE_AJUSTAR = 3          # quantas seguidas antes de ficar menos sensível
 AJUSTE_MAXIMO = 3.0             # teto, pra não ficar surdo de vez
 
@@ -888,7 +924,13 @@ def ouvir_microfone() -> str | None:
                 print(f"[fala:debug] ruído de fundo={ruido:.0f} limiar={limiar:.0f}")
 
             detector = DetectorDeFala(limiar, CHUNK)
-            print("\n[Jarvis] Ouvindo...")
+
+            # Depois de um tempo sem ninguém falar, para de anunciar cada
+            # ciclo. Continua escutando igual — só deixa de encher o terminal
+            # com "Ouvindo..." a cada seis segundos. Volta a falar assim que
+            # reconhecer alguma coisa.
+            if not _modo_silencioso[0]:
+                print("\n[Jarvis] Ouvindo...")
 
             # PRE_ROLL guarda os últimos pedaços de "silêncio". Quando a fala
             # começa, eles entram na gravação — senão o primeiro som da
@@ -936,6 +978,7 @@ def ouvir_microfone() -> str | None:
     buffer.seek(0)
 
     texto = None
+    usar_google = RECONHECIMENTO != "whisper"
 
     if RECONHECIMENTO == "whisper":
         try:
@@ -944,16 +987,22 @@ def ouvir_microfone() -> str | None:
             # Modelo não baixou, memória insuficiente, disco cheio... Não vale
             # derrubar o assistente: o Google assume e a vida continua.
             print(f"[AVISO] Whisper falhou, usando o Google: {e}")
-            buffer.seek(0)
+            usar_google = True
 
-    if texto is None:
+    # Só cai no Google se o Whisper FALHOU. Quando ele roda e devolve None,
+    # é porque não havia fala no áudio — e mandar o mesmo silêncio pro Google
+    # é só desperdício.
+    if usar_google:
+        buffer.seek(0)   # o Whisper pode ter consumido o buffer
         try:
             texto = transcrever_google(buffer)
         except sr.UnknownValueError:
             texto = None         # ouviu som, mas não era fala inteligível
-        except sr.RequestError as e:
-            print(f"[ERRO] Falha na API de voz: {e}")
-            return None
+        except Exception as e:
+            # Áudio curto demais, formato recusado, rede fora — nada disso
+            # justifica desligar o microfone. Descarta e escuta de novo.
+            print(f"[AVISO] Não consegui transcrever: {e}")
+            texto = None
 
     # Realimenta o ajuste automático: gravou algo mas não saiu texto é o
     # sinal de que estamos captando ruído e podemos ficar menos sensíveis.
@@ -2298,8 +2347,10 @@ def main():
     if os.environ.get("JARVIS_SEM_WAKE_WORD") == "1":
         usar_wake_word = False
 
-    # Vira False no primeiro erro de microfone. O teclado continua valendo.
+    # Vira False só depois de FALHAS_ATE_DESISTIR erros seguidos de microfone.
+    # O teclado continua valendo em qualquer caso.
     microfone_ok = True
+    falhas_seguidas = 0
 
     # Teclado numa thread própria: dá pra digitar mesmo enquanto o microfone
     # está escutando. Antes o input() bloqueava o loop inteiro.
@@ -2342,15 +2393,27 @@ def main():
         if comando is None and microfone_ok:
             try:
                 ouvido = ouvir_microfone()
+                falhas_seguidas = 0
             except Exception as e:
-                # Microfone sumiu (desconectado, em uso por outro programa).
-                # O teclado continua funcionando pela thread.
-                print(f"[AVISO] Microfone indisponível: {e}")
-                print("[Jarvis] Escuta desativada — digite os comandos.")
-                microfone_ok = False
+                # Falha isolada não desliga nada: pode ser áudio curto demais,
+                # um formato recusado, a placa engasgando. Só desiste do
+                # microfone depois de muitas seguidas — aí sim ele sumiu de
+                # verdade (desconectado, ou tomado por outro programa).
+                falhas_seguidas += 1
+                print(f"[AVISO] Falha ao escutar ({falhas_seguidas}/"
+                      f"{FALHAS_ATE_DESISTIR}): {e}")
                 ouvido = None
 
+                if falhas_seguidas >= FALHAS_ATE_DESISTIR:
+                    print("[Jarvis] Microfone não responde — digite os comandos.")
+                    microfone_ok = False
+
+            if not ouvido:
+                conferir_silencio()   # ninguém falou — talvez seja hora de calar
+
             if ouvido:
+                marcar_atividade()    # reconheceu algo: volta a se anunciar
+
                 # Descarta a própria voz voltando pelo microfone. Sem isso o
                 # Jarvis responde, se escuta, e conversa sozinho pra sempre.
                 if parece_eco(ouvido):
