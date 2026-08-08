@@ -66,6 +66,9 @@ import asyncio
 # Player), que é o que amarrava o Jarvis ao Windows.
 import miniaudio
 
+# rosto: a janela com a cara dela. Se falhar, o assistente roda sem ela.
+import rosto
+
 # urllib.parse: codifica strings para URLs (ex: "inteligência artificial"
 # vira "intelig%C3%AAncia+artificial" para funcionar numa URL)
 from urllib.parse import quote_plus, unquote
@@ -804,6 +807,9 @@ def falar(texto: str) -> None:
     jarvis_falando.set()  # ativa — detecção de palma ignora enquanto True
     print(f"[{NOME_ATIVACAO.capitalize()}]{EMOCOES[emocao][2]} {texto}")
 
+    # A mesma emoção que muda a voz muda a cara. Enquanto fala, a boca mexe.
+    rosto.mostrar(emocao, "falando")
+
     # O try/finally garante que a flag seja liberada mesmo se tudo falhar.
     # Se ela ficasse presa em True, a detecção de palma morreria em silêncio.
     try:
@@ -827,6 +833,7 @@ def falar(texto: str) -> None:
         # Pequena folga pro alto-falante silenciar antes de reabrir o microfone
         time.sleep(0.5)
         jarvis_falando.clear()  # desativa
+        rosto.mostrar(emocao, "parado")   # para de mexer a boca
 
 
 def volume_rms(bloco) -> float:
@@ -1140,6 +1147,7 @@ def ouvir_microfone() -> str | None:
             # ciclo. Continua escutando igual — só deixa de encher o terminal
             # com "Ouvindo..." a cada seis segundos. Volta a falar assim que
             # reconhecer alguma coisa.
+            rosto.mostrar("neutro", "ouvindo")
             if not _modo_silencioso[0]:
                 print("\n[Jarvis] Ouvindo...")
 
@@ -2553,6 +2561,10 @@ def main():
     """
     mostrar_abertura()
 
+    # Abre a janela do rosto, se estiver ligada no config.json
+    if CONFIG.get("mostrar_rosto", True):
+        rosto.iniciar(tamanho=CONFIG.get("tamanho_rosto", 260))
+
     # Inicia detecção de palma em thread separada (daemon=True: encerra junto com o programa)
     thread_palma = threading.Thread(target=detectar_palma, daemon=True)
     thread_palma.start()
@@ -2676,6 +2688,7 @@ def main():
         # processar_comando faz tudo: chama a API, executa as ferramentas
         # que o Claude pedir e fala a resposta final.
         print(f"[Processando] '{comando}'")
+        rosto.mostrar("neutro", "pensando")
         processar_comando(comando)
 
 
