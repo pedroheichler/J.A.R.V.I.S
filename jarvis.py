@@ -32,6 +32,7 @@ import re           # limpeza do HTML nas páginas lidas da web
 import threading    # roda detecção de palma em paralelo com o loop principal
 import time         # controla intervalo entre palmas
 import queue        # fila thread-safe para comunicar palma → ação
+import random       # varia a saudação de abertura
 from collections import deque  # buffer curto do áudio anterior à fala
 from difflib import SequenceMatcher  # compara nomes que o microfone errou
 
@@ -647,9 +648,15 @@ Só chame a ferramenta de clima quando ele quiser a temperatura ou a previsão.
 # FUNÇÕES AUXILIARES
 # =============================================================================
 
-# Ganho aplicado à voz. O PCM da Fish Audio vem baixo demais; o clip evita
-# que a amplificação estoure e distorça.
-GANHO_VOZ = 2.5
+# Ganho aplicado à voz.
+#
+# Estava em 2,5 desde o começo, quando a voz usada saía baixa. A voz atual
+# sai a 65% da escala, e 2,5x cortava 0,3% das amostras — cada corte vira
+# ruído áspero, e é o que soava "estourado".
+#
+# 1,3 dá volume sem cortar nada nas vozes testadas. Se a sua voz for mais
+# alta e ainda estourar, baixe; se sair baixa demais, suba com cuidado.
+GANHO_VOZ = float(CONFIG.get("ganho_voz", 1.3))
 
 FISH_SAMPLE_RATE = 44100   # taxa do PCM devolvido pela Fish Audio
 EDGE_SAMPLE_RATE = 24000   # taxa nativa do Edge TTS
@@ -2548,6 +2555,33 @@ def mostrar_abertura() -> None:
     _desenhar_moldura(NOME_ATIVACAO)
 
 
+def saudacao_de_abertura() -> str:
+    """
+    A primeira frase, dita ao ligar.
+
+    Varia com a hora e sorteia o fecho — ouvir exatamente a mesma frase toda
+    vez que se liga o programa cansa rápido.
+    """
+    hora = datetime.now(ZoneInfo("America/Sao_Paulo")).hour
+
+    if 5 <= hora < 12:
+        cumprimento = "Bom dia"
+    elif 12 <= hora < 18:
+        cumprimento = "Boa tarde"
+    else:
+        cumprimento = "Boa noite"
+
+    fechos = [
+        "Tudo bem? Do que você precisa?",
+        "Tudo certo? O que manda?",
+        "Como você tá? No que eu ajudo?",
+        "E aí, o que a gente faz hoje?",
+        "Tudo bem por aí? Só falar.",
+    ]
+
+    return f"{cumprimento}, {NOME_USUARIO}. {random.choice(fechos)}"
+
+
 def main():
     """
     Loop principal do Jarvis.
@@ -2589,14 +2623,14 @@ def main():
     threading.Thread(target=ouvir_teclado, args=(fila_teclado,), daemon=True).start()
 
     if usar_wake_word:
-        falar(f"Oi! Me chama de {NOME_ATIVACAO} quando precisar.")
+        falar(f"{saudacao_de_abertura()} Me chama de {NOME_ATIVACAO} quando precisar.")
         print(f"\n  Por voz  : diga o nome na frase — "
               f"\"{NOME_ATIVACAO}, que horas são?\" ou \"bom dia, {NOME_ATIVACAO}\"")
         print(f"  Digitando: escreva o comando e aperte Enter "
               f"(aqui o \"{NOME_ATIVACAO}\" não é necessário)")
         print("  Encerrar : diga \"tchau\" ou aperte Ctrl+C\n")
     else:
-        falar("Oi! Tô ouvindo.")
+        falar(saudacao_de_abertura())
         print("\n  Escuta livre: é só falar, sem precisar chamar pelo nome.")
         print("  Atenção: qualquer conversa perto do microfone vira comando.")
         print("  Para voltar a exigir o nome: \"exigir_nome\": true no config.json")
