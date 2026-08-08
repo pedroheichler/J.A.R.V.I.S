@@ -20,10 +20,18 @@ import sys
 
 from PIL import Image, ImageDraw
 
-# Paleta do OLED: um tom só, aceso ou apagado
-FUNDO = (6, 10, 14)
-LINHA = (120, 235, 255)     # ciano de OLED
-FRACO = (24, 70, 86)        # o mesmo ciano bem apagado, para detalhe
+# Paleta do OLED: um tom só, aceso ou apagado.
+# O ciano puro e saturado estoura na tela — cansa o olho e some o desenho no
+# brilho. Este é mais dessaturado e escuro, ainda com cara de display.
+FUNDO = (8, 11, 14)
+LINHA = (86, 156, 178)      # ciano apagado
+FRACO = (26, 46, 55)        # o mesmo tom quase apagado, para a moldura
+
+# Para trocar a cor, mexa só aqui. Alguns tons que funcionam:
+#   âmbar de terminal antigo ... (198, 148, 62)
+#   verde de fósforo .......... (108, 178, 116)
+#   branco frio ............... (172, 182, 196)
+#   rosa ...................... (196, 122, 156)
 
 TAMANHO = 400
 ESCALA = 3                  # desenha grande e reduz: bordas suaves
@@ -52,7 +60,7 @@ def desenhar(emocao: str = "neutro", estado: str = "parado",
     cx, cy = N // 2, N // 2
 
     # ---------------------------------------------------------------- moldura
-    d.ellipse([e(8), e(8), N - e(8), N - e(8)], outline=FRACO, width=e(3))
+    d.ellipse([e(8), e(8), N - e(8), N - e(8)], outline=FRACO, width=e(2))
     d.ellipse([e(18), e(18), N - e(18), N - e(18)], outline=LINHA, width=e(2))
 
     # ---------------------------------------------------------------- olhos
@@ -65,13 +73,13 @@ def desenhar(emocao: str = "neutro", estado: str = "parado",
         for lado in (-1, 1):
             ox = cx + lado * dist
             d.arc([ox - larg, olho_y - e(6), ox + larg, olho_y + alt + e(20)],
-                  start=200, end=340, fill=LINHA, width=e(11))
+                  start=200, end=340, fill=LINHA, width=e(6))
     elif emocao == "calmo":
         # olhos quase fechados: duas linhas curvas
         for lado in (-1, 1):
             ox = cx + lado * dist
             d.arc([ox - larg, olho_y - e(18), ox + larg, olho_y + e(30)],
-                  start=20, end=160, fill=LINHA, width=e(10))
+                  start=20, end=160, fill=LINHA, width=e(7))
     else:
         # olhos abertos. Ouvindo: arregalados E pupila dilatada — só aumentar
         # o contorno deixava esse estado quase igual ao neutro.
@@ -80,7 +88,7 @@ def desenhar(emocao: str = "neutro", estado: str = "parado",
             ox = cx + lado * dist
             caixa = [ox - larg - crescer, olho_y - alt - crescer,
                      ox + larg + crescer, olho_y + alt + crescer]
-            d.ellipse(caixa, outline=LINHA, width=e(9))
+            d.ellipse(caixa, outline=LINHA, width=e(6))
 
             # pupila — desvia pro lado quando está pensando
             desvio = e(14) if estado == "pensando" else 0
@@ -119,7 +127,7 @@ def desenhar(emocao: str = "neutro", estado: str = "parado",
             [(interno, sob_y + desl + inc),
              (meio_x, sob_y + desl - e(9)),
              (externo, sob_y + desl + e(4))],
-            fill=LINHA, width=e(9), joint="curve",
+            fill=LINHA, width=e(6), joint="curve",
         )
 
     # ---------------------------------------------------------------- boca
@@ -128,22 +136,22 @@ def desenhar(emocao: str = "neutro", estado: str = "parado",
     boca_y = cy + e(92)
     if estado == "falando":
         d.ellipse([cx - e(44), boca_y - e(34), cx + e(44), boca_y + e(34)],
-                  outline=LINHA, width=e(10))
+                  outline=LINHA, width=e(7))
     elif emocao == "animado":
         d.arc([cx - e(78), boca_y - e(62), cx + e(78), boca_y + e(46)],
-              start=12, end=168, fill=LINHA, width=e(12))
+              start=12, end=168, fill=LINHA, width=e(6))
     elif emocao == "ironico":
         # meio sorriso: sobe só de um lado
         d.arc([cx - e(16), boca_y - e(52), cx + e(84), boca_y + e(30)],
-              start=18, end=152, fill=LINHA, width=e(10))
+              start=18, end=152, fill=LINHA, width=e(7))
     elif emocao == "serio":
-        d.line([cx - e(52), boca_y, cx + e(52), boca_y], fill=LINHA, width=e(10))
+        d.line([cx - e(52), boca_y, cx + e(52), boca_y], fill=LINHA, width=e(7))
     elif emocao == "calmo":
         d.arc([cx - e(52), boca_y - e(40), cx + e(52), boca_y + e(24)],
-              start=18, end=162, fill=LINHA, width=e(9))
+              start=18, end=162, fill=LINHA, width=e(6))
     else:  # neutro
         d.arc([cx - e(62), boca_y - e(46), cx + e(62), boca_y + e(30)],
-              start=22, end=158, fill=LINHA, width=e(10))
+              start=22, end=158, fill=LINHA, width=e(7))
 
     return img.resize((tamanho, tamanho), Image.LANCZOS)
 
