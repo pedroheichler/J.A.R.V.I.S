@@ -31,8 +31,16 @@ load_dotenv()
 
 PASTA = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(PASTA, "config.json")
-FRASE = "Bom dia, senhor. Todos os sistemas estão operacionais."
 POR_PAGINA = 15
+
+# A frase de teste imita o jeito REAL dele: informal, com uma tirada no fim.
+# Uma frase formal faria você escolher a voz pelo texto errado — a entonação
+# de "todos os sistemas estão operacionais" não diz nada sobre como vai soar
+# "bora fingir que dá tempo".
+FRASE_PADRAO = (
+    "Oi, {nome} aqui. São seis tarefas pendentes e você acabou de abrir o "
+    "Valorant. Corajoso. Bora fingir que dá tempo de tudo."
+)
 
 
 # ------------------------------------------------------------------ config
@@ -45,6 +53,15 @@ def ler_config() -> dict:
     except json.JSONDecodeError as e:
         print(f"[AVISO] config.json inválido ({e}) — não vou poder salvar.")
         return {}
+
+
+def montar_frase() -> str:
+    """Monta a frase de teste com o nome que estiver configurado."""
+    nomes = ler_config().get("palavras_ativacao") or ["jarvis"]
+    return FRASE_PADRAO.format(nome=str(nomes[0]).capitalize())
+
+
+FRASE = montar_frase()
 
 
 def salvar_voz(chave: str, valor: str, titulo: str) -> None:

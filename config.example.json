@@ -24,6 +24,15 @@
     "(0 a 1). O reconhecimento erra nomes próprios, então a comparação é por",
     "semelhança. Suba se ele disparar à toa; desça se não estiver ouvindo.",
     "",
+    "estilo_resposta: 'curto' responde como uma Alexa — confirma e cala.",
+    "'conversador' comenta, opina e sugere o próximo passo.",
+    "",
+    "tom: 'informal' trata por você, fala como amigo. 'formal' é o Jarvis",
+    "clássico, de 'senhor' e tom britânico.",
+    "",
+    "humor: 'leve' é a ironia comum. 'negro' é deadpan mórbido, humor de",
+    "forca — sobre a situação e o absurdo, nunca sobre quem alguém é.",
+    "",
     "modelo/esforco: o botão entre inteligência, velocidade e custo.",
     "esforco 'low' responde rápido (bom pra voz); 'medium' e 'high' pensam",
     "mais, mas demoram mais e gastam mais.",
@@ -38,6 +47,9 @@
 
   "modelo": "claude-sonnet-5",
   "esforco": "medium",
+  "estilo_resposta": "curto",
+  "tom": "informal",
+  "humor": "leve",
 
   "voz_fish": "a5b93aeddcc948c19ea04f0afe9d178c",
   "voz_edge": "pt-BR-AntonioNeural",
@@ -47,8 +59,8 @@
 
   "exigir_nome": true,
 
-  "sensibilidade_voz": 2.2,
-  "volume_minimo_voz": 180,
+  "sensibilidade_voz": 1.6,
+  "volume_minimo_voz": 120,
 
   "reconhecimento": "whisper",
   "modelo_whisper": "small",
@@ -96,6 +108,15 @@
     "whatsapp": {
       "caminho": "C:\\Users\\%USERNAME%\\AppData\\Local\\WhatsApp\\WhatsApp.exe",
       "apelidos": ["zap", "zap zap"]
+    },
+    "valorant": {
+      "_nota": "Exemplo de programa que precisa de argumentos: quem abre o jogo e o Riot Client.",
+      "caminho": [
+        "C:\\Riot Games\\Riot Client\\RiotClientServices.exe",
+        "--launch-product=valorant",
+        "--launch-patchline=live"
+      ],
+      "apelidos": ["vava", "valo"]
     }
   },
 
